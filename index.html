@@ -1,401 +1,1221 @@
-
 <!DOCTYPE html>
 <html lang="te">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Digital Loyalty by LOKANADH DIGITAL SERVICES</title>
-  <meta name="theme-color" content="#2563eb" />
-  <link rel="manifest" href="manifest.json" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --accent: #f59e0b;
-      --success: #16a34a;
-      --danger: #dc2626;
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-    }
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 48px; }
-    .topbar {
-      background: linear-gradient(135deg, #0f172a, #1e3a8a);
-      color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
-      position: sticky; top: 0; z-index: 50; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-    }
-    .brand-title { font-weight: 800; font-size: 18px; letter-spacing: 0.3px; display: flex; align-items: center; gap: 6px; }
-    .brand-sub { font-size: 10px; color: #93c5fd; display: block; font-weight: 600; }
-    .lang-select { background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 5px 8px; font-size: 12px; font-weight: 600; }
-    .lang-select option { color: #0f172a; }
-    .container { max-width: 520px; margin: 14px auto; padding: 0 12px; }
-    .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(15,23,42,0.06); border: 1px solid var(--border); }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .badge-blue { background: #dbeafe; color: #1e40af; }
-    .badge-gold { background: #fef3c7; color: #92400e; }
-    .badge-green { background: #dcfce7; color: #166534; }
-    .badge-red { background: #fee2e2; color: #991b1b; }
-    h2, h3 { margin: 6px 0 10px; }
-    .muted { color: var(--muted); font-size: 13px; }
-    input, select, textarea {
-      width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px;
-      font-size: 14px; margin-bottom: 10px; background: #fff;
-    }
-    label { font-size: 12px; font-weight: 700; color: #334155; display: block; margin-bottom: 4px; }
-    .btn {
-      width: 100%; padding: 12px; border: none; border-radius: 11px; font-weight: 700; font-size: 14px;
-      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s;
-    }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-success { background: var(--success); color: #fff; }
-    .btn-warning { background: var(--accent); color: #111827; }
-    .btn-danger { background: var(--danger); color: #fff; }
-    .btn-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
-    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; width: auto; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .row > * { flex: 1; }
-    .stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
-    .stamp-slot {
-      aspect-ratio: 1; border-radius: 50%; border: 2px dashed #94a3b8; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; font-weight: 800; font-size: 15px; color: #64748b; background: #f8fafc;
-    }
-    .stamp-slot.filled {
-      background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: 2px solid #1e40af;
-      box-shadow: 0 4px 10px rgba(37,99,235,0.3);
-    }
-    .stamp-slot.reward { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
-    .stamp-slot.reward.ready { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; animation: pulse 1.3s infinite; }
-    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
-    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
-    .tab-btn {
-      padding: 8px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff;
-      font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
-    }
-    .tab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
-    .kpi-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
-    .kpi-val { font-size: 18px; font-weight: 800; color: #0f172a; }
-    .kpi-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
-    .stars { display: flex; gap: 6px; justify-content: center; margin: 10px 0; }
-    .star-btn { font-size: 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 10px; cursor: pointer; }
-    .sponsor-box {
-      background: linear-gradient(135deg, #fefce8, #fff7ed); border: 1.5px solid #fdba74; border-radius: 14px; padding: 12px;
-    }
-    .scratch-overlay {
-      background: #1e293b; color: #facc15; padding: 12px; border-radius: 10px; text-align: center;
-      font-weight: 800; cursor: pointer; margin-top: 8px;
-    }
-    .mycard-item {
-      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
-      display: flex; justify-content: space-between; align-items: center; background: #f8fafc;
-    }
-    .list-item { border-bottom: 1px solid var(--border); padding: 10px 0; }
-    .list-item:last-child { border-bottom: none; }
-    .footer-brand { text-align: center; font-size: 11px; color: var(--muted); margin-top: 20px; line-height: 1.5; }
-    @media print {
-      .no-print { display: none !important; }
-      body { background: #fff; }
-      .card { box-shadow: none; border: 2px solid #0f172a; }
-    }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stamprivo — Digital Loyalty by LOKANADH DIGITAL SERVICES</title>
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --accent: #f59e0b;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 48px; }
+    .topbar {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 50; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+    }
+    .brand-title { font-weight: 800; font-size: 18px; letter-spacing: 0.3px; display: flex; align-items: center; gap: 6px; }
+    .brand-sub { font-size: 10px; color: #93c5fd; display: block; font-weight: 600; }
+    .lang-select { background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 5px 8px; font-size: 12px; font-weight: 600; }
+    .lang-select option { color: #0f172a; }
+    .container { max-width: 520px; margin: 14px auto; padding: 0 12px; }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(15,23,42,0.06); border: 1px solid var(--border); }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge-blue { background: #dbeafe; color: #1e40af; }
+    .badge-gold { background: #fef3c7; color: #92400e; }
+    .badge-green { background: #dcfce7; color: #166534; }
+    .badge-red { background: #fee2e2; color: #991b1b; }
+    h2, h3 { margin: 6px 0 10px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    input, select, textarea {
+      width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px;
+      font-size: 14px; margin-bottom: 10px; background: #fff;
+    }
+    label { font-size: 12px; font-weight: 700; color: #334155; display: block; margin-bottom: 4px; }
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 11px; font-weight: 700; font-size: 14px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--accent); color: #111827; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; width: auto; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1; }
+    .stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+    .stamp-slot {
+      aspect-ratio: 1; border-radius: 50%; border: 2px dashed #94a3b8; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; font-weight: 800; font-size: 15px; color: #64748b; background: #f8fafc;
+    }
+    .stamp-slot.filled {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border: 2px solid #1e40af;
+      box-shadow: 0 4px 10px rgba(37,99,235,0.3);
+    }
+    .stamp-slot.reward { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
+    .stamp-slot.reward.ready { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; animation: pulse 1.3s infinite; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      padding: 8px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff;
+      font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
+    }
+    .tab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .kpi-val { font-size: 18px; font-weight: 800; color: #0f172a; }
+    .kpi-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .stars { display: flex; gap: 6px; justify-content: center; margin: 10px 0; }
+    .star-btn { font-size: 26px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 10px; cursor: pointer; }
+    .sponsor-box {
+      background: linear-gradient(135deg, #fefce8, #fff7ed); border: 1.5px solid #fdba74; border-radius: 14px; padding: 12px;
+    }
+    .scratch-overlay {
+      background: #1e293b; color: #facc15; padding: 12px; border-radius: 10px; text-align: center;
+      font-weight: 800; cursor: pointer; margin-top: 8px;
+    }
+    .mycard-item {
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center; background: #f8fafc;
+    }
+    .list-item { border-bottom: 1px solid var(--border); padding: 10px 0; }
+    .list-item:last-child { border-bottom: none; }
+    .footer-brand { text-align: center; font-size: 11px; color: var(--muted); margin-top: 20px; line-height: 1.5; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .card { box-shadow: none; border: 2px solid #0f172a; }
+    }
+  </style>
 </head>
 <body>
-  <div class="topbar no-print">
-    <div>
-      <div class="brand-title">🎟️ Stamprivo <span id="demoPill" class="badge badge-gold" style="display:none;">DEMO</span></div>
-      <span class="brand-sub">by LOKANADH DIGITAL SERVICES</span>
-    </div>
-    <select id="langSelect" class="lang-select" onchange="changeLang(this.value)">
-      <option value="te">తెలుగు (Default)</option>
-      <option value="en">English</option>
-      <option value="hi">हिन्दी</option>
-      <option value="ta">தமிழ்</option>
-      <option value="kn">ಕನ್ನಡ</option>
-      <option value="ml">മലയാളം</option>
-      <option value="mr">मराठी</option>
-      <option value="bn">বাংলা</option>
-    </select>
-  </div>
+  <div class="topbar no-print">
+    <div>
+      <div class="brand-title">🎟️ Stamprivo <span id="demoPill" class="badge badge-gold" style="display:none;">DEMO</span></div>
+      <span class="brand-sub">by LOKANADH DIGITAL SERVICES</span>
+    </div>
+    <select id="langSelect" class="lang-select" onchange="changeLang(this.value)">
+      <option value="te">తెలుగు (Default)</option>
+      <option value="en">English</option>
+      <option value="hi">हिन्दी</option>
+      <option value="ta">தமிழ்</option>
+      <option value="kn">ಕನ್ನಡ</option>
+      <option value="ml">മലയാളം</option>
+      <option value="mr">मराठी</option>
+      <option value="bn">বাংলা</option>
+    </select>
+  </div>
 
-  <div class="container" id="app">
-    <div class="card" style="text-align:center; padding:30px;">Loading Stamprivo...</div>
-  </div>
+  <div class="container" id="app">
+    <div class="card" style="text-align:center; padding:30px;">Loading Stamprivo...</div>
+  </div>
 
-  <div class="footer-brand no-print">
-    Powered by <strong>Stamprivo</strong> • <strong>LOKANADH DIGITAL SERVICES</strong> (Visakhapatnam)<br/>
-    Your mobile number is securely used only for loyalty rewards at participating stores.
-  </div>
+  <div class="footer-brand no-print">
+    Powered by <strong>Stamprivo</strong> • <strong>LOKANADH DIGITAL SERVICES</strong> (Visakhapatnam)<br/>
+    Your mobile number is securely used only for loyalty rewards at participating stores.
+  </div>
 
 <script>
-// ============================================================================
-// 1. SUPABASE CONFIGURATION (Replace YOUR_PUBLISHABLE_KEY_HERE with your key)
-// ============================================================================
 const SUPABASE_URL = "https://biirpdjybcictzujxide.supabase.co";
 const SUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_KEY_HERE";
 const MASTER_ADMIN_PASS = "lds2026";
 const COMPANY_SUPPORT_WA = "917013094050";
 
-const isLiveSupabase = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes("sb_publishable_cxOSuoqSmHmvk0WhO8GzWw_bQQH3g6V");
+const isLiveSupabase = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes("YOUR_PUBLISHABLE_KEY_HERE");
 const sb = isLiveSupabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const params = new URLSearchParams(window.location.search);
 const isDemoMode = !isLiveSupabase || params.get("demo") === "1";
 
-// ============================================================================
-// 2. ALL-INDIA MULTI-LANGUAGE DICTIONARY (Local Language Default)
-// ============================================================================
 const STATE_LANG_MAP = {
-  "Andhra Pradesh": "te", "Telangana": "te",
-  "Tamil Nadu": "ta", "Karnataka": "kn", "Kerala": "ml",
-  "Maharashtra": "mr", "West Bengal": "bn",
-  "Delhi": "hi", "Uttar Pradesh": "hi", "Madhya Pradesh": "hi", "Rajasthan": "hi", "Bihar": "hi"
+  "Andhra Pradesh": "te", "Telangana": "te",
+  "Tamil Nadu": "ta", "Karnataka": "kn", "Kerala": "ml",
+  "Maharashtra": "mr", "West Bengal": "bn",
+  "Delhi": "hi", "Uttar Pradesh": "hi", "Madhya Pradesh": "hi", "Rajasthan": "hi", "Bihar": "hi"
 };
 
 const I18N = {
-  te: {
-    enrollTitle: "10 సెకన్లలో మీ డిజిటల్ స్టాంప్ కార్డ్ పొందండి",
-    yourName: "మీ పేరు",
-    mobileNumber: "10-అంకెల మొబైల్ నంబర్",
-    createCard: "నా స్టాంప్ కార్డ్ ఓపెన్ చేయండి",
-    stampsCollected: "సేకరించిన స్టాంపులు",
-    visits: "మొత్తం విజిట్లు",
-    rewardsWon: "పొందిన రివార్డులు",
-    oneAway: "🔥 కేవలం 1 స్టాంప్ దూరంలో మీ Free Reward ఉంది!",
-    rewardReady: "🎉 అభినందనలు! మీ Free Reward సిద్ధంగా ఉంది — కౌంటర్‌లో చూపించండి!",
-    myCardsTitle: "💳 నా అన్ని షాపుల కార్డులు (My Cards)",
-    occasionsTitle: "🎂 పుట్టినరోజు / పెళ్ళిరోజు (Bonus Offer)",
-    saveOccasion: "తేదీ సేవ్ చేయండి",
-    rateExp: "మీ అనుభవాన్ని రేట్ చేయండి (Google Review Shield)",
-    referFriend: "🤝 ఫ్రెండ్‌ను ఆహ్వానించండి (+1 Bonus)",
-    shareWin: "📲 WhatsApp లో షేర్ చేయండి",
-    ownerLogin: "🔐 షాపు ఓనర్ / క్యాషియర్ కౌంటర్",
-    enterPin: "4-అంకెల PIN ఎంటర్ చేయండి",
-    unlockCounter: "కౌంటర్ ఓపెన్ చేయండి"
-  },
-  en: {
-    enrollTitle: "Get Your Digital Stamp Card in 10 Seconds",
-    yourName: "Your Name",
-    mobileNumber: "10-Digit Mobile Number",
-    createCard: "Open My Stamp Card",
-    stampsCollected: "Stamps Collected",
-    visits: "Total Visits",
-    rewardsWon: "Rewards Redeemed",
-    oneAway: "🔥 You are just 1 STAMP AWAY from your Free Reward!",
-    rewardReady: "🎉 Congrats! Your Free Reward is READY — Show at counter!",
-    myCardsTitle: "💳 My Registered Shop Cards (My Cards)",
-    occasionsTitle: "🎂 Birthday / Anniversary (Bonus Offer)",
-    saveOccasion: "Save Special Date",
-    rateExp: "Rate Your Visit (Smart Review Shield)",
-    referFriend: "🤝 Invite a Friend (+1 Bonus)",
-    shareWin: "📲 Share on WhatsApp",
-    ownerLogin: "🔐 Shop Owner / Cashier Counter",
-    enterPin: "Enter 4-Digit PIN",
-    unlockCounter: "Unlock Counter"
-  },
-  hi: {
-    enrollTitle: "10 सेकंड में अपना डिजिटल स्टैम्प कार्ड पाएं",
-    yourName: "आपका नाम",
-    mobileNumber: "10-अंकों का मोबाइल नंबर",
-    createCard: "मेरा स्टैम्प कार्ड खोलें",
-    stampsCollected: "एकत्रित स्टैम्प",
-    visits: "कुल विज़िट",
-    rewardsWon: "जीते गए रिवॉर्ड",
-    oneAway: "🔥 आपके फ्री रिवॉर्ड में सिर्फ 1 स्टैम्प बाकी है!",
-    rewardReady: "🎉 बधाई हो! आपका फ्री रिवॉर्ड तैयार है — काउंटर पर दिखाएं!",
-    myCardsTitle: "💳 मेरे सभी शॉप कार्ड (My Cards)",
-    occasionsTitle: "🎂 जन्मदिन / सालगिरह (Bonus Offer)",
-    saveOccasion: "तारीख सेव करें",
-    rateExp: "अपना अनुभव रेट करें",
-    referFriend: "🤝 दोस्त को आमंत्रित करें",
-    shareWin: "📲 WhatsApp पर शेयर करें",
-    ownerLogin: "🔐 शॉप ओनर / कैशियर काउंटर",
-    enterPin: "4-अंकों का PIN दर्ज करें",
-    unlockCounter: "काउंटर खोलें"
-  }
+  te: {
+    enrollTitle: "10 సెకన్లలో మీ డిజిటల్ స్టాంప్ కార్డ్ పొందండి",
+    yourName: "మీ పేరు",
+    mobileNumber: "10-అంకెల మొబైల్ నంబర్",
+    createCard: "నా స్టాంప్ కార్డ్ ఓపెన్ చేయండి",
+    stampsCollected: "సేకరించిన స్టాంపులు",
+    visits: "మొత్తం విజిట్లు",
+    rewardsWon: "పొందిన రివార్డులు",
+    oneAway: "🔥 కేవలం 1 స్టాంప్ దూరంలో మీ Free Reward ఉంది!",
+    rewardReady: "🎉 అభినందనలు! మీ Free Reward సిద్ధంగా ఉంది — కౌంటర్‌లో చూపించండి!",
+    myCardsTitle: "💳 నా అన్ని షాపుల కార్డులు (My Cards)",
+    occasionsTitle: "🎂 పుట్టినరోజు / పెళ్ళిరోజు (Bonus Offer)",
+    saveOccasion: "తేదీ సేవ్ చేయండి",
+    rateExp: "మీ అనుభవాన్ని రేట్ చేయండి (Google Review Shield)",
+    referFriend: "🤝 ఫ్రెండ్‌ను ఆహ్వానించండి (+1 Bonus)",
+    shareWin: "📲 WhatsApp లో షేర్ చేయండి",
+    ownerLogin: "🔐 షాపు ఓనర్ / క్యాషియర్ కౌంటర్",
+    enterPin: "4-అంకెల PIN ఎంటర్ చేయండి",
+    unlockCounter: "కౌంటర్ ఓపెన్ చేయండి"
+  },
+  en: {
+    enrollTitle: "Get Your Digital Stamp Card in 10 Seconds",
+    yourName: "Your Name",
+    mobileNumber: "10-Digit Mobile Number",
+    createCard: "Open My Stamp Card",
+    stampsCollected: "Stamps Collected",
+    visits: "Total Visits",
+    rewardsWon: "Rewards Redeemed",
+    oneAway: "🔥 You are just 1 STAMP AWAY from your Free Reward!",
+    rewardReady: "🎉 Congrats! Your Free Reward is READY — Show at counter!",
+    myCardsTitle: "💳 My Registered Shop Cards (My Cards)",
+    occasionsTitle: "🎂 Birthday / Anniversary (Bonus Offer)",
+    saveOccasion: "Save Special Date",
+    rateExp: "Rate Your Visit (Smart Review Shield)",
+    referFriend: "🤝 Invite a Friend (+1 Bonus)",
+    shareWin: "📲 Share on WhatsApp",
+    ownerLogin: "🔐 Shop Owner / Cashier Counter",
+    enterPin: "Enter 4-Digit PIN",
+    unlockCounter: "Unlock Counter"
+  },
+  hi: {
+    enrollTitle: "10 सेकंड में अपना डिजिटल स्टैम्प कार्ड पाएं",
+    yourName: "आपका नाम",
+    mobileNumber: "10-अंकों का मोबाइल नंबर",
+    createCard: "मेरा स्टैम्प कार्ड खोलें",
+    stampsCollected: "एकत्रित स्टैम्प",
+    visits: "कुल विज़िट",
+    rewardsWon: "जीते गए रिवॉर्ड",
+    oneAway: "🔥 आपके फ्री रिवॉर्ड में सिर्फ 1 स्टैम्प बाकी है!",
+    rewardReady: "🎉 बधाई हो! आपका फ्री रिवॉर्ड तैयार है — काउंटर पर दिखाएं!",
+    myCardsTitle: "💳 मेरे सभी शॉप कार्ड (My Cards)",
+    occasionsTitle: "🎂 जन्मदिन / सालगिरह (Bonus Offer)",
+    saveOccasion: "तारीख सेव करें",
+    rateExp: "अपना अनुभव रेट करें",
+    referFriend: "🤝 दोस्त को आमंत्रित करें",
+    shareWin: "📲 WhatsApp पर शेयर करें",
+    ownerLogin: "🔐 शॉप ओनर / कैशियर काउंटर",
+    enterPin: "4-अंकों का PIN दर्ज करें",
+    unlockCounter: "काउंटर खोलें"
+  }
 };
 ["ta","kn","ml","mr","bn"].forEach(code => { if (!I18N[code]) I18N[code] = I18N.en; });
 
 let currentLang = localStorage.getItem("stamprivo_lang") || "te";
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key; }
 function changeLang(lang) {
-  currentLang = lang;
-  localStorage.setItem("stamprivo_lang", lang);
-  routeApp();
+  currentLang = lang;
+  localStorage.setItem("stamprivo_lang", lang);
+  routeApp();
 }
 
-// ============================================================================
-// 3. DEMO / LOCAL STORAGE FALLBACK STORE
-// ============================================================================
 const DEMO_KEY = "stamprivo_demo_db_v1";
 function getDemoDB() {
-  let db = JSON.parse(localStorage.getItem(DEMO_KEY) || "null");
-  if (!db) {
-    db = {
-      shops: [
-        {
-          id: "shop-1", qr_code: "LDS001", slug: "vizag-tiffin-hub",
-          name: "Sri Sai Tiffin & Coffee Hub", category: "Cafe / Tiffin",
-          tagline: "8 Stamps = 9th Tiffin or Filter Coffee FREE!",
-          reward_title: "Free Special Tiffin / Coffee",
-          welcome_offer: "Welcome! 1st Stamp Added Instantly",
-          milestone_text: "4th Stamp: Free Badam Milk Add-on!",
-          max_stamps: 8, bill_step: 100, validity_days: 60, daily_limit: 3, happy_hour_2x: false,
-          owner_pin: "1234", cashier_pin: "2222",
-          google_review_url: "https://g.page/r/demo-review", whatsapp_number: "919000000001",
-          state: "Andhra Pradesh", city: "Visakhapatnam", area_zone: "Gajuwaka",
-          onboarded_by: "ADMIN", commission_verified: true, status: "active", valid_until: "2027-01-31"
-        },
-        {
-          id: "shop-2", qr_code: "LDS002", slug: "autonagar-juice-bar",
-          name: "Fresh Squeeze Juice & Shake Bar", category: "Juice / Bakery",
-          tagline: "6 Stamps = 7th Thick Shake FREE!",
-          reward_title: "Free Signature Thick Shake",
-          welcome_offer: "1st Scan Bonus Stamp!",
-          milestone_text: "", max_stamps: 6, bill_step: 0, validity_days: 90, daily_limit: 3, happy_hour_2x: true,
-          owner_pin: "1234", cashier_pin: "", google_review_url: "", whatsapp_number: "919000000002",
-          state: "Andhra Pradesh", city: "Visakhapatnam", area_zone: "Auto Nagar",
-          onboarded_by: "EXEC01", commission_verified: true, status: "active", valid_until: "2027-01-31"
-        }
-      ],
-      customer_stamps: [
-        {
-          id: "cs-1", shop_id: "shop-1", customer_name: "Kiran Kumar", customer_phone: "9876543210",
-          stamps: 7, total_visits: 15, total_redeemed: 1, occasion_type: "Birthday", occasion_date: "15-12",
-          last_redeemed_at: null, updated_at: new Date().toISOString()
-        },
-        {
-          id: "cs-2", shop_id: "shop-2", customer_name: "Kiran Kumar", customer_phone: "9876543210",
-          stamps: 3, total_visits: 3, total_redeemed: 0, occasion_type: "", occasion_date: "",
-          last_redeemed_at: null, updated_at: new Date().toISOString()
-        }
-      ],
-      stamp_logs: [],
-      executives: [
-        { id: "ex-1", exec_code: "EXEC01", role_type: "executive", name: "Raju Field Executive", phone: "9000000001", pin: "1111", state: "Andhra Pradesh", city: "Visakhapatnam", qr_range: "LDS002-LDS015", commission_per_shop: 150, active: true }
-      ],
-      sponsor_ads: [
-        { id: "ad-1", sponsor_name: "Kalinga Mobiles (Gajuwaka)", offer_text: "Free 9D Tempered Glass + ₹200 Off on Earbuds!", scratch_code: "LDS200", cta_url: "https://wa.me/917013094050?text=Claim%20LDS200", state: "Andhra Pradesh", city: "Visakhapatnam", area_zone: "Gajuwaka", exclude_category: "Mobile Store", impressions: 42, clicks: 9, active: true }
-      ]
-    };
-    localStorage.setItem(DEMO_KEY, JSON.stringify(db));
-  }
-  return db;
+  let db = JSON.parse(localStorage.getItem(DEMO_KEY) || "null");
+  if (!db) {
+    db = {
+      shops: [
+        {
+          id: "shop-1", qr_code: "LDS001", slug: "vizag-tiffin-hub",
+          name: "Sri Sai Tiffin & Coffee Hub", category: "Cafe / Tiffin",
+          tagline: "8 Stamps = 9th Tiffin or Filter Coffee FREE!",
+          reward_title: "Free Special Tiffin / Coffee",
+          welcome_offer: "Welcome! 1st Stamp Added Instantly",
+          milestone_text: "4th Stamp: Free Badam Milk Add-on!",
+          max_stamps: 8, bill_step: 100, validity_days: 60, daily_limit: 3, happy_hour_2x: false,
+          owner_pin: "1234", cashier_pin: "2222",
+          google_review_url: "https://g.page/r/demo-review", whatsapp_number: "919000000001",
+          state: "Andhra Pradesh", city: "Visakhapatnam", area_zone: "Gajuwaka",
+          onboarded_by: "ADMIN", commission_verified: true, status: "active", valid_until: "2027-01-31"
+        },
+        {
+          id: "shop-2", qr_code: "LDS002", slug: "autonagar-juice-bar",
+          name: "Fresh Squeeze Juice & Shake Bar", category: "Juice / Bakery",
+          tagline: "6 Stamps = 7th Thick Shake FREE!",
+          reward_title: "Free Signature Thick Shake",
+          welcome_offer: "1st Scan Bonus Stamp!",
+          milestone_text: "", max_stamps: 6, bill_step: 0, validity_days: 90, daily_limit: 3, happy_hour_2x: true,
+          owner_pin: "1234", cashier_pin: "", google_review_url: "", whatsapp_number: "919000000002",
+          state: "Andhra Pradesh", city: "Visakhapatnam", area_zone: "Auto Nagar",
+          onboarded_by: "EXEC01", commission_verified: true, status: "active", valid_until: "2027-01-31"
+        }
+      ],
+      customer_stamps: [
+        {
+          id: "cs-1", shop_id: "shop-1", customer_name: "Kiran Kumar", customer_phone: "9876543210",
+          stamps: 7, total_visits: 15, total_redeemed: 1, occasion_type: "Birthday", occasion_date: "15-12",
+          last_redeemed_at: null, updated_at: new Date().toISOString()
+        },
+        {
+          id: "cs-2", shop_id: "shop-2", customer_name: "Kiran Kumar", customer_phone: "9876543210",
+          stamps: 3, total_visits: 3, total_redeemed: 0, occasion_type: "", occasion_date: "",
+          last_redeemed_at: null, updated_at: new Date().toISOString()
+        }
+      ],
+      stamp_logs: [],
+      executives: [
+        { id: "ex-1", exec_code: "EXEC01", role_type: "executive", name: "Raju Field Executive", phone: "9000000001", pin: "1111", state: "Andhra Pradesh", city: "Visakhapatnam", qr_range: "LDS002-LDS015", commission_per_shop: 150, active: true }
+      ],
+      sponsor_ads: [
+        { id: "ad-1", sponsor_name: "Kalinga Mobiles (Gajuwaka)", offer_text: "Free 9D Tempered Glass + ₹200 Off on Earbuds!", scratch_code: "LDS200", cta_url: "https://wa.me/917013094050?text=Claim%20LDS200", state: "Andhra Pradesh", city: "Visakhapatnam", area_zone: "Gajuwaka", exclude_category: "Mobile Store", impressions: 42, clicks: 9, active: true }
+      ]
+    };
+    localStorage.setItem(DEMO_KEY, JSON.stringify(db));
+  }
+  return db;
 }
 function saveDemoDB(db) { localStorage.setItem(DEMO_KEY, JSON.stringify(db)); }
 
-// ============================================================================
-// 4. DATA ACCESS LAYER (Supabase or Demo)
-// ============================================================================
 async function fetchShopByQuery() {
-  const qr = (params.get("qr") || "").trim().toUpperCase();
-  const slug = (params.get("shop") || "").trim().toLowerCase();
-  if (isDemoMode) {
-    const db = getDemoDB();
-    if (qr) return { shop: db.shops.find(s => s.qr_code === qr) || null, missingQr: qr };
-    if (slug) return { shop: db.shops.find(s => s.slug === slug) || null, missingQr: null };
-    return { shop: db.shops[0], missingQr: null };
-  }
-  if (qr) {
-    const { data } = await sb.from("shops").select("*").eq("qr_code", qr).maybeSingle();
-    return { shop: data, missingQr: data ? null : qr };
-  }
-  if (slug) {
-    const { data } = await sb.from("shops").select("*").eq("slug", slug).maybeSingle();
-    return { shop: data, missingQr: null };
-  }
-  const { data } = await sb.from("shops").select("*").limit(1).maybeSingle();
-  return { shop: data, missingQr: null };
+  const qr = (params.get("qr") || "").trim().toUpperCase();
+  const slug = (params.get("shop") || "").trim().toLowerCase();
+  if (isDemoMode) {
+    const db = getDemoDB();
+    if (qr) return { shop: db.shops.find(s => s.qr_code === qr) || null, missingQr: qr };
+    if (slug) return { shop: db.shops.find(s => s.slug === slug) || null, missingQr: null };
+    return { shop: db.shops[0], missingQr: null };
+  }
+  if (qr) {
+    const { data } = await sb.from("shops").select("*").eq("qr_code", qr).maybeSingle();
+    return { shop: data, missingQr: data ? null : qr };
+  }
+  if (slug) {
+    const { data } = await sb.from("shops").select("*").eq("slug", slug).maybeSingle();
+    return { shop: data, missingQr: null };
+  }
+  const { data } = await sb.from("shops").select("*").limit(1).maybeSingle();
+  return { shop: data, missingQr: null };
 }
 
 async function fetchCustomerCard(shopId, phone) {
-  if (isDemoMode) {
-    return getDemoDB().customer_stamps.find(c => c.shop_id === shopId && c.customer_phone === phone) || null;
-  }
-  const { data } = await sb.from("customer_stamps").select("*").eq("shop_id", shopId).eq("customer_phone", phone).maybeSingle();
-  return data;
+  if (isDemoMode) {
+    return getDemoDB().customer_stamps.find(c => c.shop_id === shopId && c.customer_phone === phone) || null;
+  }
+  const { data } = await sb.from("customer_stamps").select("*").eq("shop_id", shopId).eq("customer_phone", phone).maybeSingle();
+  return data;
 }
 
-// Fetch ALL registered shops for a customer's phone ("My Cards")
 async function fetchAllMyCards(phone) {
-  if (!phone) return [];
-  if (isDemoMode) {
-    const db = getDemoDB();
-    return db.customer_stamps
-      .filter(c => c.customer_phone === phone)
-      .map(c => ({ ...c, shop: db.shops.find(s => s.id === c.shop_id) }))
-      .filter(x => x.shop);
-  }
-  const { data } = await sb
-    .from("customer_stamps")
-    .select("*, shops(*)")
-    .eq("customer_phone", phone)
-    .order("updated_at", { ascending: false });
-  return (data || []).map(row => ({ ...row, shop: row.shops })).filter(x => x.shop);
+  if (!phone) return [];
+  if (isDemoMode) {
+    const db = getDemoDB();
+    return db.customer_stamps
+      .filter(c => c.customer_phone === phone)
+      .map(c => ({ ...c, shop: db.shops.find(s => s.id === c.shop_id) }))
+      .filter(x => x.shop);
+  }
+  const { data } = await sb
+    .from("customer_stamps")
+    .select("*, shops(*)")
+    .eq("customer_phone", phone)
+    .order("updated_at", { ascending: false });
+  return (data || []).map(row => ({ ...row, shop: row.shops })).filter(x => x.shop);
 }
 
 async function fetchSponsorAd(shop) {
-  if (isDemoMode) {
-    const db = getDemoDB();
-    return db.sponsor_ads.find(a => a.active && a.city.toLowerCase() === shop.city.toLowerCase() && a.exclude_category !== shop.category) || db.sponsor_ads[0] || null;
-  }
-  const { data } = await sb.from("sponsor_ads").select("*").eq("active", true).eq("city", shop.city).neq("exclude_category", shop.category).limit(1).maybeSingle();
-  return data;
+  if (isDemoMode) {
+    const db = getDemoDB();
+    return db.sponsor_ads.find(a => a.active && a.city.toLowerCase() === shop.city.toLowerCase() && a.exclude_category !== shop.category) || db.sponsor_ads[0] || null;
+  }
+  const { data } = await sb.from("sponsor_ads").select("*").eq("active", true).eq("city", shop.city).neq("exclude_category", shop.category).limit(1).maybeSingle();
+  return data;
 }
 
-// ============================================================================
-// 5. ROUTER & VIEWS
-// ============================================================================
 let activeShop = null;
-let ownerSession = null; // { role: 'Owner' | 'Cashier', tab: 'counter' }
+let ownerSession = null;
 let execSession = null;
 let adminUnlocked = false;
 
 async function routeApp() {
-  document.getElementById("demoPill").style.display = isDemoMode ? "inline-block" : "none";
-  document.getElementById("langSelect").value = currentLang;
+  document.getElementById("demoPill").style.display = isDemoMode ? "inline-block" : "none";
+  document.getElementById("langSelect").value = currentLang;
 
-  if (params.get("admin") === "lds") return renderAdminPanel();
-  if (params.get("exec") === "lds") return renderExecutivePortal();
+  if (params.get("admin") === "lds") return renderAdminPanel();
+  if (params.get("exec") === "lds") return renderExecutivePortal();
 
-  const { shop, missingQr } = await fetchShopByQuery();
-  if (missingQr) return renderEmptyQrNotice(missingQr);
-  if (!shop) return renderEmptyQrNotice("UNLINKED");
+  const { shop, missingQr } = await fetchShopByQuery();
+  if (missingQr) return renderEmptyQrNotice(missingQr);
+  if (!shop) return renderEmptyQrNotice("UNLINKED");
 
-  activeShop = shop;
-  if (!localStorage.getItem("stamprivo_lang") && STATE_LANG_MAP[shop.state]) {
-    currentLang = STATE_LANG_MAP[shop.state];
-    document.getElementById("langSelect").value = currentLang;
-  }
+  activeShop = shop;
+  if (!localStorage.getItem("stamprivo_lang") && STATE_LANG_MAP[shop.state]) {
+    currentLang = STATE_LANG_MAP[shop.state];
+    document.getElementById("langSelect").value = currentLang;
+  }
 
-  if (ownerSession) return renderOwnerDashboard();
-  return renderCustomerView();
+  if (ownerSession) return renderOwnerDashboard();
+  return renderCustomerView();
 }
 
 function renderEmptyQrNotice(qrCode) {
-  document.getElementById("app").innerHTML = `
-    <div class="card" style="text-align:center;">
-      <span class="badge badge-gold">EMPTY QR STANDEE: ${qrCode}</span>
-      <h2>Stamprivo QR Ready to Activate</h2>
-      <p class="muted">This QR standee is printed by <strong>LOKANADH DIGITAL SERVICES</strong> and waiting to be linked to a store.</p>
-      <a class="btn btn-primary" href="?admin=lds&link_qr=${qrCode}">Link This QR in Admin</a>
-      <div style="margin-top:8px;">
-        <a class="btn btn-outline" href="?exec=lds&link_qr=${qrCode}">Activate via Field Executive</a>
-      </div>
-    </div>`;
+  document.getElementById("app").innerHTML = `
+    <div class="card" style="text-align:center;">
+      <span class="badge badge-gold">EMPTY QR STANDEE: ${qrCode}</span>
+      <h2>Stamprivo QR Ready to Activate</h2>
+      <p class="muted">This QR standee is printed by <strong>LOKANADH DIGITAL SERVICES</strong> and waiting to be linked to a store.</p>
+      <a class="btn btn-primary" href="?admin=lds&link_qr=${qrCode}">Link This QR in Admin</a>
+      <div style="margin-top:8px;">
+        <a class="btn btn-outline" href="?exec=lds&link_qr=${qrCode}">Activate via Field Executive</a>
+      </div>
+    </div>`;
 }
 
-// ============================================================================
-// 6. CUSTOMER VIEW (With Multi-Shop "My Cards", Occasions, Review Shield & Ads)
-// ============================================================================
 async function renderCustomerView() {
-  const savedPhone = localStorage.getItem("stamprivo_phone") || "";
-  const savedName = localStorage.getItem("stamprivo_name") || "";
-  const myCards = savedPhone ? await fetchAllMyCards(savedPhone) : [];
-  let card = savedPhone ? await fetchCustomerCard(activeShop.id, savedPhone) : null;
-  const ad = 
+  const savedPhone = localStorage.getItem("stamprivo_phone") || "";
+  const savedName = localStorage.getItem("stamprivo_name") || "";
+  const myCards = savedPhone ? await fetchAllMyCards(savedPhone) : [];
+  let card = savedPhone ? await fetchCustomerCard(activeShop.id, savedPhone) : null;
+  const ad = await fetchSponsorAd(activeShop);
+
+  let html = `
+    <div class="card">
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <span class="badge badge-blue">${activeShop.category} • ${activeShop.area_zone}</span>
+        <span class="badge badge-gold">QR: ${activeShop.qr_code}</span>
+      </div>
+      <h2 style="margin-top:8px;">${activeShop.name}</h2>
+      <p style="font-weight:700; color:#1e40af; margin:4px 0;">🎁 ${activeShop.tagline}</p>
+      ${activeShop.welcome_offer ? `<div class="badge badge-green">✨ ${activeShop.welcome_offer}</div>` : ""}
+      ${activeShop.milestone_text ? `<div class="muted" style="margin-top:6px;">⭐ Milestone: <strong>${activeShop.milestone_text}</strong></div>` : ""}
+      ${activeShop.happy_hour_2x ? `<div class="badge badge-gold" style="margin-top:6px;">⚡ HAPPY HOUR ACTIVE: 2X Stamps Right Now!</div>` : ""}
+    </div>
+  `;
+
+  if (myCards.length > 0) {
+    html += `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="toggleMyCards()">
+          <strong>${t("myCardsTitle")} (${myCards.length})</strong>
+          <span class="badge badge-blue">View / Switch ▼</span>
+        </div>
+        <div id="myCardsList" style="display:${myCards.length > 1 ? "block" : "none"}; margin-top:10px;">
+          ${myCards.map(mc => {
+            const isCurrent = mc.shop.id === activeShop.id;
+            return `
+              <div class="mycard-item" style="${isCurrent ? "border-color:#2563eb; background:#eff6ff;" : ""}">
+                <div>
+                  <strong>${mc.shop.name}</strong> ${isCurrent ? '<span class="badge badge-blue">Current</span>' : ""}
+                  <div class="muted">${mc.stamps}/${mc.shop.max_stamps} Stamps • ${mc.total_visits} Visits</div>
+                </div>
+                ${isCurrent ? `<span class="badge badge-green">Active</span>` : `<a class="btn btn-primary btn-sm" href="?qr=${mc.shop.qr_code}">Open</a>`}
+              </div>`;
+          }).join("")}
+        </div>
+      </div>`;
+  }
+
+  if (!card) {
+    html += `
+      <div class="card">
+        <h3>${t("enrollTitle")}</h3>
+        <label>${t("yourName")}</label>
+        <input id="custName" placeholder="Enter your name" value="${savedName}" />
+        <label>${t("mobileNumber")}</label>
+        <input id="custPhone" type="tel" maxlength="10" placeholder="9876543210" value="${savedPhone}" />
+        <button id="enrollBtn" class="btn btn-primary" onclick="enrollCustomer()">${t("createCard")}</button>
+      </div>`;
+  } else {
+    const max = activeShop.max_stamps;
+    const isReady = card.stamps >= max;
+    const isOneAway = card.stamps === max - 1;
+    let slotsHtml = "";
+    for (let i = 1; i <= max; i++) {
+      const filled = i <= card.stamps;
+      const isLast = i === max;
+      slotsHtml += `<div class="stamp-slot ${filled ? "filled" : ""} ${isLast ? "reward" : ""} ${isLast && isReady ? "ready" : ""}">
+        ${isLast ? (isReady ? "🎁<span style='font-size:10px'>FREE!</span>" : "🎁") : (filled ? "✓" : i)}
+      </div>`;
+    }
+
+    const shareMsg = encodeURIComponent(`🎉 I have ${card.stamps}/${max} stamps at ${activeShop.name}! Join using Stamprivo: ${window.location.origin}${window.location.pathname}?qr=${activeShop.qr_code}&ref=${card.customer_phone}`);
+
+    html += `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <strong style="font-size:16px;">👤 ${card.customer_name}</strong>
+            <div class="muted">+91 ${card.customer_phone}</div>
+          </div>
+          <div style="text-align:right;">
+            ${card.total_visits >= 3 ? `<span class="badge badge-gold">🌟 VIP REGULAR</span><br/>` : ""}
+            <button class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="switchCustomerAccount()">Switch</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" style="margin-top:12px;">
+          <div class="kpi-box"><div class="kpi-val">${card.stamps} / ${max}</div><div class="kpi-lbl">${t("stampsCollected")}</div></div>
+          <div class="kpi-box"><div class="kpi-val">${card.total_visits} • 🏆 ${card.total_redeemed}</div><div class="kpi-lbl">${t("visits")} • ${t("rewardsWon")}</div></div>
+        </div>
+
+        ${isReady ? `<div class="badge badge-green" style="width:100%; padding:10px; text-align:center; font-size:13px;">${t("rewardReady")}</div>` : ""}
+        ${isOneAway ? `<div class="badge badge-gold" style="width:100%; padding:10px; text-align:center; font-size:13px;">${t("oneAway")}</div>` : ""}
+        ${card.last_redeemed_at ? `<div class="muted" style="margin-top:6px;">✅ Last Reward Redeemed: ${new Date(card.last_redeemed_at).toLocaleDateString()}</div>` : ""}
+
+        <div class="stamp-grid">${slotsHtml}</div>
+
+        ${activeShop.validity_days > 0 ? `<div class="muted" style="text-align:center; margin-bottom:10px;">⏳ Valid for ${activeShop.validity_days} days from last visit</div>` : ""}
+
+        <div class="row">
+          <a class="btn btn-success" target="_blank" href="https://wa.me/?text=${shareMsg}">${t("referFriend")}</a>
+          <button class="btn btn-outline" onclick="routeApp()">↻ Refresh</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>${t("occasionsTitle")}</h3>
+        <div class="row">
+          <select id="occType">
+            <option value="Birthday" ${card.occasion_type === "Birthday" ? "selected" : ""}>🎂 Birthday</option>
+            <option value="Anniversary" ${card.occasion_type === "Anniversary" ? "selected" : ""}>💍 Wedding Anniversary</option>
+            <option value="Kids Birthday" ${card.occasion_type === "Kids Birthday" ? "selected" : ""}>🎈 Kid's Birthday</option>
+            <option value="Special Day" ${card.occasion_type === "Special Day" ? "selected" : ""}>✨ Custom Special Day</option>
+          </select>
+          <input id="occDate" placeholder="DD-MM (e.g. 15-08)" maxlength="5" value="${card.occasion_date || ""}" />
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="saveCustomerOccasion('${card.id}')">${t("saveOccasion")}</button>
+      </div>
+
+      <div class="card" style="text-align:center;">
+        <h3>⭐ ${t("rateExp")}</h3>
+        <div class="stars">
+          ${[1,2,3,4,5].map(n => `<button class="star-btn" onclick="handleRating(${n})">${n}⭐</button>`).join("")}
+        </div>
+        <div id="feedbackBox" style="display:none; text-align:left; margin-top:10px;">
+          <label>Tell the owner privately how we can improve:</label>
+          <textarea id="privateFeedback" rows="2" placeholder="Write your suggestion..."></textarea>
+          <button class="btn btn-primary btn-sm" onclick="sendPrivateFeedback()">Send Privately to Owner</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ad) {
+    html += `
+      <div class="card sponsor-box">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="badge badge-gold">🎁 LOCAL PARTNER PRIVILEGE</span>
+          <span class="muted" style="font-size:10px;">Ad • Stamprivo</span>
+        </div>
+        <h3 style="margin-top:6px;">${ad.sponsor_name}</h3>
+        <p style="margin:4px 0; font-size:13px; font-weight:600;">${ad.offer_text}</p>
+        <div id="scratchZone" class="scratch-overlay" onclick="revealScratch('${ad.id}', '${ad.scratch_code}', '${ad.cta_url}')">
+          🪙 TAP TO SCRATCH & UNLOCK COUPON CODE
+        </div>
+      </div>`;
+  }
+
+  html += `
+    <div class="card">
+      <h3>${t("ownerLogin")}</h3>
+      <div class="row">
+        <input id="pinInput" type="password" maxlength="4" placeholder="${t("enterPin")}" />
+        <button class="btn btn-primary" onclick="unlockOwnerCounter()">${t("unlockCounter")}</button>
+      </div>
+      <div style="text-align:center; margin-top:8px;">
+        <span class="muted" style="font-size:11px;">📲 Tip: Tap browser menu → <strong>Add to Home Screen</strong> to save Stamprivo app!</span>
+      </div>
+    </div>`;
+
+  document.getElementById("app").innerHTML = html;
+}
+
+function toggleMyCards() {
+  const el = document.getElementById("myCardsList");
+  el.style.display = el.style.display === "none" ? "block" : "none";
+}
+
+function switchCustomerAccount() {
+  localStorage.removeItem("stamprivo_phone");
+  routeApp();
+}
+
+async function enrollCustomer() {
+  const name = document.getElementById("custName").value.trim();
+  const phone = document.getElementById("custPhone").value.replace(/\D/g, "");
+  if (!name || phone.length !== 10) return alert("Please enter valid Name & 10-digit Mobile Number.");
+
+  const btn = document.getElementById("enrollBtn");
+  btn.disabled = true; btn.innerText = "Creating Card...";
+
+  localStorage.setItem("stamprivo_name", name);
+  localStorage.setItem("stamprivo_phone", phone);
+
+  const existing = await fetchCustomerCard(activeShop.id, phone);
+  if (!existing) {
+    const newRec = {
+      shop_id: activeShop.id, customer_name: name, customer_phone: phone,
+      stamps: 1, total_visits: 1, total_redeemed: 0,
+      referred_by: params.get("ref") || "", updated_at: new Date().toISOString()
+    };
+    if (isDemoMode) {
+      const db = getDemoDB();
+      db.customer_stamps.push({ id: "cs-" + Date.now(), ...newRec });
+      saveDemoDB(db);
+    } else {
+      await sb.from("customer_stamps").insert(newRec);
+    }
+  }
+  routeApp();
+}
+
+async function saveCustomerOccasion(cardId) {
+  const occasion_type = document.getElementById("occType").value;
+  const occasion_date = document.getElementById("occDate").value.trim();
+  if (!/^\d{2}-\d{2}$/.test(occasion_date)) return alert("Enter date in DD-MM format (e.g. 15-08)");
+  if (isDemoMode) {
+    const db = getDemoDB();
+    const c = db.customer_stamps.find(x => x.id === cardId);
+    if (c) { c.occasion_type = occasion_type; c.occasion_date = occasion_date; saveDemoDB(db); }
+  } else {
+    await sb.from("customer_stamps").update({ occasion_type, occasion_date }).eq("id", cardId);
+  }
+  alert("Special Occasion Saved! You'll get a special wish & bonus offer.");
+}
+
+function handleRating(stars) {
+  if (stars >= 4) {
+    if (activeShop.google_review_url) window.open(activeShop.google_review_url, "_blank");
+    else alert("Thank you for your 5-star rating at " + activeShop.name + "!");
+  } else {
+    document.getElementById("feedbackBox").style.display = "block";
+  }
+}
+
+function sendPrivateFeedback() {
+  const msg = document.getElementById("privateFeedback").value.trim();
+  if (!msg) return;
+  const wa = activeShop.whatsapp_number || COMPANY_SUPPORT_WA;
+  window.open(`https://wa.me/${wa}?text=${encodeURIComponent("Private Feedback for " + activeShop.name + ": " + msg)}`, "_blank");
+}
+
+async function revealScratch(adId, code, url) {
+  const zone = document.getElementById("scratchZone");
+  zone.style.background = "#16a34a";
+  zone.style.color = "#fff";
+  zone.innerHTML = `🎉 CODE: <strong>${code}</strong> — <a href="${url}" target="_blank" style="color:#fef08a; text-decoration:underline;">Claim Offer Now →</a>`;
+  if (isDemoMode) {
+    const db = getDemoDB();
+    const ad = db.sponsor_ads.find(a => a.id === adId);
+    if (ad) { ad.clicks += 1; saveDemoDB(db); }
+  } else {
+    await sb.rpc("increment", { row_id: adId }).catch(() => {});
+  }
+}
+
+function unlockOwnerCounter() {
+  const pin = document.getElementById("pinInput").value.trim();
+  if (pin === activeShop.owner_pin) {
+    ownerSession = { role: "Owner", tab: "counter" };
+    renderOwnerDashboard();
+  } else if (activeShop.cashier_pin && pin === activeShop.cashier_pin) {
+    ownerSession = { role: "Cashier", tab: "counter" };
+    renderOwnerDashboard();
+  } else {
+    alert("Invalid PIN! Contact LOKANADH DIGITAL SERVICES if you forgot your PIN.");
+  }
+}
+
+let searchedCustomer = null;
+
+async function renderOwnerDashboard() {
+  const isExpired = activeShop.status !== "active" || new Date(activeShop.valid_until) < new Date(new Date().toDateString());
+  if (isExpired) {
+    document.getElementById("app").innerHTML = `
+      <div class="card" style="text-align:center;">
+        <span class="badge badge-red">SUBSCRIPTION ${activeShop.status.toUpperCase()}</span>
+        <h2>${activeShop.name}</h2>
+        <p class="muted">Plan Valid Until: <strong>${activeShop.valid_until}</strong>. Renew now to continue issuing stamps.</p>
+        <a class="btn btn-success" target="_blank" href="https://wa.me/${COMPANY_SUPPORT_WA}?text=${encodeURIComponent("Renew Stamprivo Plan for " + activeShop.name + " (" + activeShop.qr_code + ")")}">Renew via LOKANADH DIGITAL SERVICES</a>
+        <button class="btn btn-outline" style="margin-top:8px;" onclick="ownerSession=null; routeApp();">Back to Card View</button>
+      </div>`;
+    return;
+  }
+
+  let customers = [];
+  if (isDemoMode) {
+    customers = getDemoDB().customer_stamps.filter(c => c.shop_id === activeShop.id);
+  } else {
+    const { data } = await sb.from("customer_stamps").select("*").eq("shop_id", activeShop.id).order("updated_at", { ascending: false });
+    customers = data || [];
+  }
+
+  const isOwner = ownerSession.role === "Owner";
+  const tab = ownerSession.tab;
+
+  let html = `
+    <div class="card no-print">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <span class="badge badge-green">${ownerSession.role} Mode</span>
+          <span class="badge badge-blue">Valid Till: ${activeShop.valid_until}</span>
+          <h3 style="margin-top:6px;">${activeShop.name}</h3>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="ownerSession=null; searchedCustomer=null; routeApp();">Exit</button>
+      </div>
+      <div class="tabs" style="margin-top:10px;">
+        <button class="tab-btn ${tab==='counter'?'active':''}" onclick="switchOwnerTab('counter')">⚡ Counter</button>
+        ${isOwner ? `
+          <button class="tab-btn ${tab==='customers'?'active':''}" onclick="switchOwnerTab('customers')">👥 Customers & ROI</button>
+          <button class="tab-btn ${tab==='celebrations'?'active':''}" onclick="switchOwnerTab('celebrations')">🎂 Celebrations</button>
+          <button class="tab-btn ${tab==='winback'?'active':''}" onclick="switchOwnerTab('winback')">🔔 Win-Back</button>
+          <button class="tab-btn ${tab==='settings'?'active':''}" onclick="switchOwnerTab('settings')">⚙️ Offer Settings</button>
+          <button class="tab-btn ${tab==='poster'?'active':''}" onclick="switchOwnerTab('poster')">🖨️ Poster & QR</button>
+        ` : ""}
+      </div>
+    </div>
+  `;
+
+  if (tab === "counter") {
+    const repeatCount = customers.filter(c => c.total_visits >= 2).length;
+    html += `
+      <div class="card">
+        <div class="kpi-grid">
+          <div class="kpi-box"><div class="kpi-val">${customers.length}</div><div class="kpi-lbl">Total Members</div></div>
+          <div class="kpi-box"><div class="kpi-val">${repeatCount}</div><div class="kpi-lbl">Repeat Visitors</div></div>
+        </div>
+        <label>Quick Search (Full 10-Digit or Last 4 Digits)</label>
+        <div class="row">
+          <input id="counterSearch" placeholder="e.g. 3210 or 9876543210" />
+          <button class="btn btn-primary" onclick="findCustomerAtCounter()">Find</button>
+        </div>
+
+        <details style="margin-top:6px; margin-bottom:10px;">
+          <summary class="muted" style="cursor:pointer; font-weight:700;">+ New Customer / Paper Card Migration</summary>
+          <div style="margin-top:8px;">
+            <input id="newCustName" placeholder="Customer Name" />
+            <input id="newCustPhone" maxlength="10" placeholder="10-Digit Mobile Number" />
+            <label>Starting Stamps (For old paper card migration)</label>
+            <input id="startStamps" type="number" value="1" min="1" max="${activeShop.max_stamps}" />
+            <button class="btn btn-success btn-sm" onclick="quickAddCustomerAtCounter()">Create & Add Stamps</button>
+          </div>
+        </details>
+      </div>`;
+
+    if (searchedCustomer) {
+      const max = activeShop.max_stamps;
+      const canRedeem = searchedCustomer.stamps >= max;
+      const receiptMsg = encodeURIComponent(`✅ Stamp Added at ${activeShop.name}! Current Balance: ${searchedCustomer.stamps}/${max} Stamps (Total Visits: ${searchedCustomer.total_visits}). View Card: ${window.location.origin}${window.location.pathname}?qr=${activeShop.qr_code}`);
+      html += `
+        <div class="card" style="border:2px solid #2563eb;">
+          <div style="display:flex; justify-content:space-between;">
+            <div>
+              <h3 style="margin:0;">${searchedCustomer.customer_name}</h3>
+              <div class="muted">+91 ${searchedCustomer.customer_phone}</div>
+            </div>
+            <span class="badge badge-gold">Visits: ${searchedCustomer.total_visits} • Won: ${searchedCustomer.total_redeemed}</span>
+          </div>
+          <div class="kpi-box" style="margin:10px 0; text-align:center;">
+            <div class="kpi-val" style="font-size:24px; color:#2563eb;">${searchedCustomer.stamps} / ${max} Stamps</div>
+            <div class="kpi-lbl">${canRedeem ? "🎁 REWARD READY TO REDEEM!" : `${max - searchedCustomer.stamps} more stamps for ${activeShop.reward_title}`}</div>
+          </div>
+
+          <label>Stamp Reason</label>
+          <select id="stampReason">
+            <option value="Visit">Regular Visit</option>
+            <option value="Referral Bonus">Referral Bonus</option>
+            <option value="Birthday/Festival">Birthday / Festival Bonus</option>
+          </select>
+
+          ${activeShop.bill_step > 0 ? `
+            <label>Bill Amount (₹${activeShop.bill_step} = 1 Stamp)</label>
+            <div class="row">
+              <input id="billAmt" type="number" placeholder="Enter bill ₹" />
+              <button class="btn btn-primary" onclick="applyBillStamp()">Add Bill Stamps</button>
+            </div>` : ""}
+
+          <div class="row" style="margin-top:6px;">
+            <button id="addStampBtn" class="btn btn-success" onclick="updateStamps(1, 1)">+1 Stamp ${activeShop.happy_hour_2x ? "(2X!)" : ""}</button>
+            ${isOwner ? `<button class="btn btn-outline" onclick="updateStamps(-1, -1)">-1 Undo</button>` : ""}
+          </div>
+
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-warning" onclick="redeemCustomerReward()">🎁 Redeem Free Reward</button>
+            <a class="btn btn-outline" target="_blank" href="https://wa.me/91${searchedCustomer.customer_phone}?text=${receiptMsg}">📲 WA Receipt</a>
+          </div>
+        </div>`;
+    }
+  }
+
+  if (tab === "customers" && isOwner) {
+    const repeat = customers.filter(c => c.total_visits >= 2).length;
+    const estSales = repeat * 350;
+    html += `
+      <div class="card">
+        <div class="kpi-grid">
+          <div class="kpi-box"><div class="kpi-val">${customers.length}</div><div class="kpi-lbl">Total Customers</div></div>
+          <div class="kpi-box"><div class="kpi-val">₹${estSales.toLocaleString()}</div><div class="kpi-lbl">Est. Repeat Sales</div></div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="exportCustomersCSV()">📥 Export CSV</button>
+        <div style="margin-top:10px;">
+          ${customers.map(c => {
+            const oneAway = c.stamps === activeShop.max_stamps - 1;
+            const waTxt = encodeURIComponent(`Hi ${c.customer_name}! You have ${c.stamps}/${activeShop.max_stamps} stamps at ${activeShop.name}. Visit soon for your ${activeShop.reward_title}!`);
+            return `
+              <div class="list-item" style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                  <strong>${c.customer_name}</strong> ${oneAway ? '<span class="badge badge-gold">1 Stamp Away!</span>' : ""}
+                  <div class="muted">+91 ${c.customer_phone} • <strong>${c.stamps}/${activeShop.max_stamps} Stamps</strong> • ${c.total_visits} Visits</div>
+                </div>
+                <a class="btn btn-success btn-sm" target="_blank" href="https://wa.me/91${c.customer_phone}?text=${waTxt}">WA</a>
+              </div>`;
+          }).join("")}
+        </div>
+      </div>`;
+  }
+
+  if (tab === "celebrations" && isOwner) {
+    const celebList = customers.filter(c => c.occasion_date);
+    html += `
+      <div class="card">
+        <h3>🎂 Customer Birthdays & Anniversaries</h3>
+        ${celebList.length === 0 ? `<p class="muted">No customer dates saved yet.</p>` : celebList.map(c => {
+          const wish = encodeURIComponent(`🎉 Happy ${c.occasion_type} ${c.customer_name}! Celebrate with a FREE Bonus Stamp at ${activeShop.name} this week!`);
+          return `
+            <div class="list-item" style="display:flex; justify-content:space-between; align-items:center;">
+              <div><strong>${c.customer_name}</strong><div class="muted">${c.occasion_type}: <strong>${c.occasion_date}</strong></div></div>
+              <a class="btn btn-warning btn-sm" target="_blank" href="https://wa.me/91${c.customer_phone}?text=${wish}">Send Wish</a>
+            </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  if (tab === "winback" && isOwner) {
+    const cutoff = Date.now() - 15 * 24 * 60 * 60 * 1000;
+    const inactive = customers.filter(c => new Date(c.updated_at).getTime() < cutoff);
+    html += `
+      <div class="card">
+        <h3>🔔 15+ Days Inactive Customers (${inactive.length})</h3>
+        ${inactive.length === 0 ? `<p class="muted">Great! All customers visited within the last 15 days.</p>` : inactive.map(c => {
+          const wbMsg = encodeURIComponent(`నమస్కారం ${c.customer_name} గారు! ${activeShop.name} లో మీకు ${c.stamps}/${activeShop.max_stamps} స్టాంపులు ఉన్నాయి. ఈ వారం విజిట్ చేస్తే స్పెషల్ బోనస్ స్టాంప్ పొందండి!`);
+          return `
+            <div class="list-item" style="display:flex; justify-content:space-between; align-items:center;">
+              <div><strong>${c.customer_name}</strong><div class="muted">${c.stamps}/${activeShop.max_stamps} Stamps • ${c.total_visits} Visits</div></div>
+              <a class="btn btn-primary btn-sm" target="_blank" href="https://wa.me/91${c.customer_phone}?text=${wbMsg}">Win-Back WA</a>
+            </div>`;
+        }).join("")}
+      </div>`;
+  }
+
+  if (tab === "settings" && isOwner) {
+    html += `
+      <div class="card">
+        <h3>⚙️ Self-Service Offer & Counter Settings</h3>
+        <label>Offer Tagline</label>
+        <input id="setTagline" value="${activeShop.tagline}" />
+        <label>Free Reward Name</label>
+        <input id="setReward" value="${activeShop.reward_title}" />
+        <label>Milestone Offer (Optional)</label>
+        <input id="setMilestone" value="${activeShop.milestone_text || ""}" />
+        <div class="row">
+          <div><label>Total Stamps Required</label><input id="setMax" type="number" value="${activeShop.max_stamps}" min="2" max="30" /></div>
+          <div><label>Bill ₹ per 1 Stamp (0=Visit)</label><input id="setBill" type="number" value="${activeShop.bill_step}" /></div>
+        </div>
+        <div class="row">
+          <div><label>Stamp Validity (Days)</label><input id="setValidDays" type="number" value="${activeShop.validity_days}" /></div>
+          <div><label>Cashier PIN (Optional)</label><input id="setCashierPin" maxlength="4" value="${activeShop.cashier_pin || ""}" /></div>
+        </div>
+        <label>Google Review URL</label>
+        <input id="setReviewUrl" value="${activeShop.google_review_url || ""}" />
+        <label>Happy Hour Mode (2X Stamps)</label>
+        <select id="setHappyHour">
+          <option value="false" ${!activeShop.happy_hour_2x ? "selected" : ""}>Off (Normal 1X)</option>
+          <option value="true" ${activeShop.happy_hour_2x ? "selected" : ""}>ON (2X Double Stamps!)</option>
+        </select>
+        <button class="btn btn-primary" onclick="saveOwnerOfferSettings()">Save Offer Settings</button>
+      </div>`;
+  }
+
+  if (tab === "poster" && isOwner) {
+    const shopUrl = `${window.location.origin}${window.location.pathname}?qr=${activeShop.qr_code}`;
+    const promoText = `🎉 *${activeShop.name}* Digital Loyalty Offer!\n🎁 ${activeShop.tagline}\n✨ ${activeShop.welcome_offer}\n📲 Scan or Tap to claim your Digital Stamp Card: ${shopUrl}`;
+    html += `
+      <div class="card no-print">
+        <h3>📲 1-Click WhatsApp Status Offer Poster</h3>
+        <textarea rows="4" readonly>${promoText}</textarea>
+        <a class="btn btn-success" target="_blank" href="https://wa.me/?text=${encodeURIComponent(promoText)}">Share Offer on WhatsApp Status / Groups</a>
+      </div>
+      <div class="card" style="text-align:center;">
+        <span class="badge badge-blue">Stamprivo • LOKANADH DIGITAL SERVICES</span>
+        <h2>${activeShop.name}</h2>
+        <p style="font-weight:700;">${activeShop.tagline}</p>
+        <div id="standQrBox" style="display:flex; justify-content:center; margin:14px 0;"></div>
+        <div class="muted">Scan with Phone Camera • No App Download Required</div>
+        <div style="font-size:11px; margin-top:6px;">QR ID: <strong>${activeShop.qr_code}</strong></div>
+        <button class="btn btn-primary no-print" style="margin-top:12px;" onclick="window.print()">🖨️ Print / Save PDF Standee</button>
+      </div>`;
+  }
+
+  document.getElementById("app").innerHTML = html;
+
+  if (tab === "poster" && isOwner && document.getElementById("standQrBox")) {
+    new QRCode(document.getElementById("standQrBox"), {
+      text: `${window.location.origin}${window.location.pathname}?qr=${activeShop.qr_code}`,
+      width: 170, height: 170
+    });
+  }
+}
+
+function switchOwnerTab(tName) { ownerSession.tab = tName; renderOwnerDashboard(); }
+
+async function findCustomerAtCounter() {
+  const q = document.getElementById("counterSearch").value.replace(/\D/g, "");
+  if (q.length < 4) return alert("Enter at least last 4 digits of mobile number.");
+  let list = [];
+  if (isDemoMode) {
+    list = getDemoDB().customer_stamps.filter(c => c.shop_id === activeShop.id && c.customer_phone.endsWith(q));
+  } else {
+    const { data } = await sb.from("customer_stamps").select("*").eq("shop_id", activeShop.id).ilike("customer_phone", `%${q}`);
+    list = data || [];
+  }
+  if (list.length === 0) return alert("No customer found with those digits.");
+  searchedCustomer = list[0];
+  renderOwnerDashboard();
+}
+
+async function quickAddCustomerAtCounter() {
+  const name = document.getElementById("newCustName").value.trim();
+  const phone = document.getElementById("newCustPhone").value.replace(/\D/g, "");
+  const start = Math.max(1, parseInt(document.getElementById("startStamps").value || "1", 10));
+  if (!name || phone.length !== 10) return alert("Enter valid Name & 10-digit Phone.");
+
+  const rec = {
+    shop_id: activeShop.id, customer_name: name, customer_phone: phone,
+    stamps: start, total_visits: start, total_redeemed: 0, updated_at: new Date().toISOString()
+  };
+  if (isDemoMode) {
+    const db = getDemoDB();
+    let ex = db.customer_stamps.find(c => c.shop_id === activeShop.id && c.customer_phone === phone);
+    if (!ex) { ex = { id: "cs-" + Date.now(), ...rec }; db.customer_stamps.push(ex); saveDemoDB(db); }
+    searchedCustomer = ex;
+  } else {
+    const { data } = await sb.from("customer_stamps").upsert(rec, { onConflict: "shop_id,customer_phone" }).select().single();
+    searchedCustomer = data;
+  }
+  renderOwnerDashboard();
+}
+
+async function updateStamps(delta, visitDelta) {
+  if (!searchedCustomer) return;
+  const mult = (delta > 0 && activeShop.happy_hour_2x) ? 2 : 1;
+  const actualDelta = delta * mult;
+  const newStamps = Math.max(0, searchedCustomer.stamps + actualDelta);
+  const newVisits = Math.max(1, searchedCustomer.total_visits + visitDelta);
+  const reason = document.getElementById("stampReason")?.value || "Visit";
+
+  if (isDemoMode) {
+    const db = getDemoDB();
+    const c = db.customer_stamps.find(x => x.id === searchedCustomer.id);
+    c.stamps = newStamps; c.total_visits = newVisits; c.updated_at = new Date().toISOString();
+    db.stamp_logs.push({ shop_id: activeShop.id, customer_id: c.id, delta_stamps: actualDelta, delta_visits: visitDelta, reason, actor_role: ownerSession.role, created_at: new Date().toISOString() });
+    saveDemoDB(db);
+    searchedCustomer = c;
+  } else {
+    const { data } = await sb.from("customer_stamps").update({ stamps: newStamps, total_visits: newVisits, updated_at: new Date().toISOString() }).eq("id", searchedCustomer.id).select().single();
+    await sb.from("stamp_logs").insert({ shop_id: activeShop.id, customer_id: searchedCustomer.id, delta_stamps: actualDelta, delta_visits: visitDelta, reason, actor_role: ownerSession.role });
+    searchedCustomer = data;
+  }
+  renderOwnerDashboard();
+}
+
+function applyBillStamp() {
+  const amt = parseFloat(document.getElementById("billAmt").value || "0");
+  if (amt < activeShop.bill_step) return alert(`Minimum bill ₹${activeShop.bill_step} needed for 1 stamp.`);
+  const earned = Math.floor(amt / activeShop.bill_step);
+  updateStamps(earned, 1);
+}
+
+async function redeemCustomerReward() {
+  if (!searchedCustomer) return;
+  if (searchedCustomer.stamps < activeShop.max_stamps && !confirm("Customer hasn't reached full stamps yet. Redeem anyway?")) return;
+  const newRed = searchedCustomer.total_redeemed + 1;
+  const nowIso = new Date().toISOString();
+  if (isDemoMode) {
+    const db = getDemoDB();
+    const c = db.customer_stamps.find(x => x.id === searchedCustomer.id);
+    c.stamps = 0; c.total_redeemed = newRed; c.last_redeemed_at = nowIso; c.updated_at = nowIso;
+    saveDemoDB(db);
+    searchedCustomer = c;
+  } else {
+    const { data } = await sb.from("customer_stamps").update({ stamps: 0, total_redeemed: newRed, last_redeemed_at: nowIso, updated_at: nowIso }).eq("id", searchedCustomer.id).select().single();
+    await sb.from("stamp_logs").insert({ shop_id: activeShop.id, customer_id: searchedCustomer.id, delta_stamps: -searchedCustomer.stamps, delta_visits: 0, action_type: "redeem", actor_role: ownerSession.role });
+    searchedCustomer = data;
+  }
+  alert("🎁 Reward Redeemed! Card reset to 0.");
+  renderOwnerDashboard();
+}
+
+async function saveOwnerOfferSettings() {
+  const updates = {
+    tagline: document.getElementById("setTagline").value.trim(),
+    reward_title: document.getElementById("setReward").value.trim(),
+    milestone_text: document.getElementById("setMilestone").value.trim(),
+    max_stamps: parseInt(document.getElementById("setMax").value || "8", 10),
+    bill_step: parseInt(document.getElementById("setBill").value || "0", 10),
+    validity_days: parseInt(document.getElementById("setValidDays").value || "0", 10),
+    cashier_pin: document.getElementById("setCashierPin").value.trim(),
+    google_review_url: document.getElementById("setReviewUrl").value.trim(),
+    happy_hour_2x: document.getElementById("setHappyHour").value === "true"
+  };
+  if (isDemoMode) {
+    const db = getDemoDB();
+    const s = db.shops.find(x => x.id === activeShop.id);
+    Object.assign(s, updates); saveDemoDB(db); activeShop = s;
+  } else {
+    const { data } = await sb.from("shops").update(updates).eq("id", activeShop.id).select().single();
+    activeShop = data;
+  }
+  alert("✅ Offer & Counter Settings Updated!");
+  renderOwnerDashboard();
+}
+
+async function exportCustomersCSV() {
+  let rows = isDemoMode ? getDemoDB().customer_stamps.filter(c => c.shop_id === activeShop.id) : (await sb.from("customer_stamps").select("*").eq("shop_id", activeShop.id)).data || [];
+  let csv = "Name,Phone,Current_Stamps,Total_Visits,Total_Redeemed,Occasion,Date\n";
+  rows.forEach(r => { csv += `"${r.customer_name}",${r.customer_phone},${r.stamps},${r.total_visits},${r.total_redeemed},"${r.occasion_type||""}","${r.occasion_date||""}"\n`; });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `${activeShop.slug}-customers.csv`;
+  a.click();
+}
+
+async function renderExecutivePortal() {
+  if (!execSession) {
+    document.getElementById("app").innerHTML = `
+      <div class="card">
+        <span class="badge badge-blue">FIELD EXECUTIVE PORTAL</span>
+        <h2>Stamprivo Executive Login</h2>
+        <input id="exCode" placeholder="Executive Code (e.g. EXEC01)" />
+        <input id="exPin" type="password" maxlength="4" placeholder="4-Digit PIN" />
+        <button class="btn btn-primary" onclick="loginExecutive()">Login to Field Portal</button>
+      </div>`;
+    return;
+  }
+
+  const shops = isDemoMode ? getDemoDB().shops.filter(s => s.onboarded_by === execSession.exec_code) : ((await sb.from("shops").select("*").eq("onboarded_by", execSession.exec_code)).data || []);
+  const verifiedCount = shops.filter(s => s.commission_verified).length;
+  const estComm = verifiedCount * execSession.commission_per_shop;
+
+  document.getElementById("app").innerHTML = `
+    <div class="card">
+      <div style="display:flex; justify-content:space-between;">
+        <div><span class="badge badge-green">${execSession.exec_code}</span><h3>${execSession.name}</h3></div>
+        <button class="btn btn-outline btn-sm" onclick="execSession=null; renderExecutivePortal();">Logout</button>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-val">${shops.length} (${verifiedCount} Verified)</div><div class="kpi-lbl">My Onboarded Shops</div></div>
+        <div class="kpi-box"><div class="kpi-val">₹${estComm}</div><div class="kpi-lbl">Verified Commission</div></div>
+      </div>
+      <div class="muted">Assigned QR Stock: <strong>${execSession.qr_range}</strong></div>
+    </div>
+
+    <div class="card">
+      <h3>⚡ 60-Second Shop Activation</h3>
+      <input id="exQr" placeholder="Empty QR ID (e.g. LDS005)" value="${params.get("link_qr") || ""}" />
+      <input id="exShopName" placeholder="Shop Name" />
+      <input id="exCat" placeholder="Category (Cafe / Salon / Bakery)" value="Cafe / Tiffin" />
+      <input id="exTag" placeholder="Offer Tagline" value="8 Stamps = 9th Item FREE!" />
+      <input id="exPinNew" maxlength="4" placeholder="Set Owner 4-Digit PIN" value="1234" />
+      <input id="exZone" placeholder="Area / Zone (e.g. Gajuwaka)" value="Gajuwaka" />
+      <button class="btn btn-success" onclick="activateShopByExec()">Activate 7-Day Trial Shop</button>
+    </div>
+
+    <div class="card">
+      <h3>📋 My Activated Shops</h3>
+      ${shops.map(s => `<div class="list-item"><strong>${s.name}</strong> (${s.qr_code}) • ${s.commission_verified ? '<span class="badge badge-green">Paid & Verified</span>' : '<span class="badge badge-gold">Trial / Pending Verification</span>'}</div>`).join("")}
+    </div>`;
+}
+
+async function loginExecutive() {
+  const code = document.getElementById("exCode").value.trim().toUpperCase();
+  const pin = document.getElementById("exPin").value.trim();
+  let ex = isDemoMode ? getDemoDB().executives.find(e => e.exec_code === code && e.pin === pin && e.active) : (await sb.from("executives").select("*").eq("exec_code", code).eq("pin", pin).eq("active", true).maybeSingle()).data;
+  if (!ex) return alert("Invalid Executive Code or PIN.");
+  execSession = ex;
+  renderExecutivePortal();
+}
+
+async function activateShopByExec() {
+  const qr = document.getElementById("exQr").value.trim().toUpperCase();
+  const name = document.getElementById("exShopName").value.trim();
+  if (!qr || !name) return alert("Enter QR ID and Shop Name.");
+  const trialEnd = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
+  const newShop = {
+    qr_code: qr, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now().toString().slice(-3),
+    name, category: document.getElementById("exCat").value,
+    tagline: document.getElementById("exTag").value, reward_title: "Free Reward Item",
+    owner_pin: document.getElementById("exPinNew").value || "1234",
+    state: execSession.state, city: execSession.city, area_zone: document.getElementById("exZone").value,
+    onboarded_by: execSession.exec_code, commission_verified: false, status: "active", valid_until: trialEnd
+  };
+  if (isDemoMode) {
+    const db = getDemoDB(); db.shops.push({ id: "shop-" + Date.now(), max_stamps: 8, bill_step: 0, validity_days: 60, ...newShop }); saveDemoDB(db);
+  } else {
+    await sb.from("shops").insert(newShop);
+  }
+  alert(`✅ ${name} Activated on ${qr} (7-Day Trial)!`);
+  renderExecutivePortal();
+}
+
+async function renderAdminPanel() {
+  if (!adminUnlocked) {
+    document.getElementById("app").innerHTML = `
+      <div class="card">
+        <span class="badge badge-red">MASTER ADMIN CONTROL</span>
+        <h2>Stamprivo CEO Dashboard</h2>
+        <input id="admPass" type="password" placeholder="Enter Master Password" />
+        <button class="btn btn-primary" onclick="if(document.getElementById('admPass').value==='${MASTER_ADMIN_PASS}'){adminUnlocked=true;renderAdminPanel();}else{alert('Wrong Password');}">Unlock Admin</button>
+      </div>`;
+    return;
+  }
+
+  const db = isDemoMode ? getDemoDB() : {
+    shops: (await sb.from("shops").select("*").order("created_at", { ascending: false })).data || [],
+    customer_stamps: (await sb.from("customer_stamps").select("id")).data || [],
+    executives: (await sb.from("executives").select("*")).data || [],
+    sponsor_ads: (await sb.from("sponsor_ads").select("*")).data || []
+  };
+
+  const activeShops = db.shops.filter(s => s.status === "active").length;
+  const estRev = activeShops * 399 + db.sponsor_ads.filter(a => a.active).length * 2000;
+
+  document.getElementById("app").innerHTML = `
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3>👑 Stamprivo Master Admin</h3>
+        <a class="btn btn-outline btn-sm" href="?">Exit Admin</a>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-val">${activeShops} / ${db.shops.length}</div><div class="kpi-lbl">Active Shops</div></div>
+        <div class="kpi-box"><div class="kpi-val">${db.customer_stamps.length}</div><div class="kpi-lbl">Network Cards</div></div>
+        <div class="kpi-box"><div class="kpi-val">${db.sponsor_ads.length}</div><div class="kpi-lbl">Sponsor Ads</div></div>
+        <div class="kpi-box"><div class="kpi-val">₹${estRev.toLocaleString()}</div><div class="kpi-lbl">Est. Monthly Revenue</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🔗 Link Empty QR Standee (LDS001–LDS500)</h3>
+      <input id="admQr" placeholder="QR Code (e.g. LDS003)" value="${params.get("link_qr") || ""}" />
+      <input id="admName" placeholder="Shop Name" />
+      <div class="row">
+        <input id="admCat" placeholder="Category" value="Cafe / Tiffin" />
+        <input id="admPin" maxlength="4" placeholder="Owner PIN" value="1234" />
+      </div>
+      <div class="row">
+        <input id="admState" placeholder="State" value="Andhra Pradesh" />
+        <input id="admCity" placeholder="City" value="Visakhapatnam" />
+        <input id="admZone" placeholder="Zone" value="Gajuwaka" />
+      </div>
+      <label>Subscription Valid Until</label>
+      <input id="admValid" type="date" value="${new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0]}" />
+      <button class="btn btn-primary" onclick="adminCreateShop()">Link QR & Activate Shop</button>
+    </div>
+
+    <div class="card">
+      <h3>🏪 All Linked Shops (${db.shops.length})</h3>
+      ${db.shops.map(s => `
+        <div class="list-item">
+          <div style="display:flex; justify-content:space-between;">
+            <strong>${s.qr_code} • ${s.name}</strong>
+            <span class="badge ${s.status==='active'?'badge-green':'badge-red'}">${s.status}</span>
+          </div>
+          <div class="muted">${s.city} (${s.area_zone}) • PIN: ${s.owner_pin} • Valid: ${s.valid_until} • By: ${s.onboarded_by}</div>
+          <div class="row" style="margin-top:6px;">
+            <a class="btn btn-outline btn-sm" href="?qr=${s.qr_code}">Open Card</a>
+            <button class="btn btn-warning btn-sm" onclick="toggleShopStatus('${s.id}', '${s.status}')">${s.status==='active'?'Pause':'Activate'}</button>
+            ${!s.commission_verified ? `<button class="btn btn-success btn-sm" onclick="verifyShopComm('${s.id}')">Verify Paid</button>` : `<span class="badge badge-green">Verified ✓</span>`}
+          </div>
+        </div>`).join("")}
+    </div>
+
+    <div class="card">
+      <h3>📢 Local Sponsor Ad Manager (Ad Income)</h3>
+      <input id="adSponsor" placeholder="Sponsor Business Name" />
+      <input id="adOffer" placeholder="Offer Text (e.g. ₹200 Off on Mobiles!)" />
+      <div class="row">
+        <input id="adCode" placeholder="Scratch Code" value="SAVE200" />
+        <input id="adExcl" placeholder="Exclude Category" value="Mobile Store" />
+      </div>
+      <input id="adUrl" placeholder="WhatsApp / Website Link" value="https://wa.me/917013094050" />
+      <button class="btn btn-success" onclick="adminAddSponsorAd()">Publish Local Sponsor Ad</button>
+      <div style="margin-top:10px;">
+        ${db.sponsor_ads.map(a => `<div class="list-item"><strong>${a.sponsor_name}</strong> (${a.city}) • Clicks: <strong>${a.clicks}</strong></div>`).join("")}
+      </div>
+    </div>`;
+}
+
+async function adminCreateShop() {
+  const qr_code = document.getElementById("admQr").value.trim().toUpperCase();
+  const name = document.getElementById("admName").value.trim();
+  if (!qr_code || !name) return alert("Enter QR Code and Shop Name.");
+  const rec = {
+    qr_code, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now().toString().slice(-3),
+    name, category: document.getElementById("admCat").value,
+    owner_pin: document.getElementById("admPin").value || "1234",
+    state: document.getElementById("admState").value, city: document.getElementById("admCity").value,
+    area_zone: document.getElementById("admZone").value, valid_until: document.getElementById("admValid").value,
+    onboarded_by: "ADMIN", commission_verified: true, status: "active"
+  };
+  if (isDemoMode) {
+    const db = getDemoDB(); db.shops.push({ id: "shop-" + Date.now(), tagline: "8 Stamps = 9th Item FREE!", reward_title: "Free Reward", welcome_offer: "1st Stamp Bonus!", max_stamps: 8, bill_step: 0, validity_days: 60, ...rec }); saveDemoDB(db);
+  } else {
+    await sb.from("shops").insert(rec);
+  }
+  alert("✅ QR Linked & Shop Activated!");
+  renderAdminPanel();
+}
+
+async function toggleShopStatus(id, curr) {
+  const next = curr === "active" ? "paused" : "active";
+  if (isDemoMode) {
+    const db = getDemoDB(); const s = db.shops.find(x => x.id === id); if (s) s.status = next; saveDemoDB(db);
+  } else {
+    await sb.from("shops").update({ status: next }).eq("id", id);
+  }
+  renderAdminPanel();
+}
+
+async function verifyShopComm(id) {
+  if (isDemoMode) {
+    const db = getDemoDB(); const s = db.shops.find(x => x.id === id); if (s) s.commission_verified = true; saveDemoDB(db);
+  } else {
+    await sb.from("shops").update({ commission_verified: true }).eq("id", id);
+  }
+  renderAdminPanel();
+}
+
+async function adminAddSponsorAd() {
+  const rec = {
+    sponsor_name: document.getElementById("adSponsor").value.trim(),
+    offer_text: document.getElementById("adOffer").value.trim(),
+    scratch_code: document.getElementById("adCode").value.trim(),
+    exclude_category: document.getElementById("adExcl").value.trim(),
+    cta_url: document.getElementById("adUrl").value.trim(),
+    state: "Andhra Pradesh", city: "Visakhapatnam", active: true
+  };
+  if (!rec.sponsor_name || !rec.offer_text) return alert("Enter sponsor name and offer.");
+  if (isDemoMode) {
+    const db = getDemoDB(); db.sponsor_ads.push({ id: "ad-" + Date.now(), impressions: 0, clicks: 0, ...rec }); saveDemoDB(db);
+  } else {
+    await sb.from("sponsor_ads").insert(rec);
+  }
+  alert("✅ Sponsor Ad Published!");
+  renderAdminPanel();
+}
+
+routeApp();
+</script>
+</body>
+</html>
