@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stamprivo — Digital Loyalty by LOKANADH DIGITAL SERVICES</title>
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="manifest.json" />
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --accent: #f59e0b;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 40px;
+    }
+
+    .topbar {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-sub {
+      font-size: 10px;
+      color: #93c5fd;
+      display: block;
+      font-weight: 600;
+    }
+
+    .lang-select {
+      background: rgba(255, 255, 255, 0.15);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .lang-select option {
+      color: #0f172a;
+    }
+
+    .container {
+      max-width: 520px;
+      margin: 14px auto;
+      padding: 0 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      border: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .badge-blue { background: #dbeafe; color: #1e40af; }
+    .badge-gold { background: #fef3c7; color: #92400e; }
+    .badge-green { background: #dcfce7; color: #166534; }
+    .badge-red { background: #fee2e2; color: #991b1b; }
+
+    h2, h3 { margin: 0 0 10px; }
+    .muted { color: var(--muted); font-size: 13px; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 10px;
+      background: #fff;
+      color: var(--text);
+    }
+
+    label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: 0.15s;
+    }
+
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--accent); color: #111827; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; width: auto; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1; }
+
+    .stamp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .stamp-slot {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px dashed #94a3b8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: #64748b;
+      background: #f8fafc;
+    }
+
+    .stamp-slot.filled {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      border: 2px solid #1e40af;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    }
+
+    .stamp-slot.reward { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
+
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .tab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .kpi-val { font-size: 18px; font-weight: 800; color: #0f172a; }
+    .kpi-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+    .mycard-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+    }
+
+    .list-item { border-bottom: 1px solid var(--border); padding: 10px 0; }
+    .list-item:last-child { border-bottom: none; }
+
+    .footer-brand {
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 20px;
+      line-height: 1.5;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <div class="brand-title"><img src="logo.png" alt="Stamprivo" class="brand-logo" onerror="this.style.display='none'" /> Stamprivo <span id="demoPill" class="badge badge-gold" style="display:none;">DEMO</span></div>
+      <span class="brand-sub">by LOKANADH DIGITAL SERVICES</span>
+    </div>
+    <select id="langSelect" class="lang-select" onchange="changeLang(this.value)">
+      <option value="te">తెలుగు (Default)</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+
+  <div class="container" id="app"></div>
+
+  <div class="footer-brand">
+    Powered by <strong>Stamprivo</strong> • <strong>LOKANADH DIGITAL SERVICES</strong> (Visakhapatnam)<br/>
+    Your mobile number is securely used only for loyalty rewards at participating stores.
+  </div>
+
+  <script>
+    // Clear any stale service worker so old cached versions never stall mobile loading
+    try {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          regs.forEach(r => r.unregister());
+        });
+      }
+    } catch (e) {}
+
+    const SUPABASE_URL = "https://biirpdjybcictzujxide.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_cxOSuoqSmHmvk0WhO8GzWw_bQQH3g6V";
+    const DEFAULT_MASTER_ADMIN_PASS = "lds2026";
+    const COMPANY_SUPPORT_WA = "917013094056";
+
+    function getMasterAdminPass() {
+      return localStorage.getItem("stamprivo_master_pass") || DEFAULT_MASTER_ADMIN_PASS;
+    }
+    function setMasterAdminPass(newPass) {
+      localStorage.setItem("stamprivo_master_pass", newPass);
+    }
+
+    const FALLBACK_SHOP = {
+      id: "shop-1",
+      qr_code: "LDS001",
+      slug: "vizag-tiffin-hub",
+      name: "Sri Sai Tiffin & Coffee Hub",
+      category: "Cafe / Tiffin",
+      tagline: "8 Stamps = 9th Tiffin or Filter Coffee FREE!",
+      reward_title: "Free Special Tiffin / Coffee",
+      welcome_offer: "Welcome! 1st Stamp Added Instantly",
+      milestone_text: "4th Stamp: Free Badam Milk Add-on!",
+      max_stamps: 8,
+      bill_step: 100,
+      validity_days: 60,
+      daily_limit: 1,
+      happy_hour: false,
+      owner_pin: "1234",
+      cashier_pin: "2222",
+      google_review_url: "https://g.page/r/demo-review",
+      whatsapp_number: "919001009001",
+      state: "Andhra Pradesh",
+      city: "Visakhapatnam",
+      area_zone: "Gajuwaka",
+      onboarded_by: "ADMIN",
+      commission_verified: true,
+      status: "active",
+      valid_until: "2027-01-31"
+    };
+
+    const DEFAULT_SHOP_MENUS = {
+      "vizag-tiffin-hub": [
+        { id: "m-1", name: "Idli (4 Pcs) + Sambar & Chutney", category: "Tiffins", price: 35, tag: "Morning Special", available: true },
+        { id: "m-2", name: "Plain Dosa / Masala Dosa", category: "Tiffins", price: 50, tag: "Best Seller", available: true },
+        { id: "m-3", name: "Onion Pesarattu + Upma", category: "Tiffins", price: 65, tag: "Vizag Favorite", available: true },
+        { id: "m-4", name: "Poori Masala (3 Pcs)", category: "Tiffins", price: 55, tag: "", available: true },
+        { id: "m-5", name: "Strong Filter Coffee", category: "Beverages", price: 25, tag: "Hot", available: true },
+        { id: "m-6", name: "Ginger Cardamom Masala Tea", category: "Beverages", price: 20, tag: "", available: true }
+      ]
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    let currentLang = localStorage.getItem("stamprivo_lang") || "te";
+
+    const I18N = {
+      te: {
+        enrollTitle: "10 సెకన్లలో మీ డిజిటల్ స్టాంప్ కార్డ్ పొందండి",
+        yourName: "మీ పేరు",
+        mobileNumber: "10-అంకెల మొబైల్ నంబర్",
+        createCard: "నా స్టాంప్ కార్డ్ ఓపెన్ చేయండి",
+        stampsCollected: "సేకరించిన స్టాంపులు",
+        visits: "మొత్తం విజిట్లు",
+        ownerLogin: "షాపు ఓనర్ / క్యాషియర్ కౌంటర్",
+        unlockCounter: "కౌంటర్ ఓపెన్ చేయండి"
+      },
+      en: {
+        enrollTitle: "Get Your Digital Stamp Card in 10 Seconds",
+        yourName: "Your Name",
+        mobileNumber: "10-Digit Mobile Number",
+        createCard: "Open My Stamp Card",
+        stampsCollected: "Stamps Collected",
+        visits: "Total Visits",
+        ownerLogin: "Shop Owner / Cashier Counter",
+        unlockCounter: "Unlock Counter"
+      }
+    };
+
+    function t(key) {
+      return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+    }
+
+    function changeLang(lang) {
+      currentLang = lang;
+      localStorage.setItem("stamprivo_lang", lang);
+      renderApp();
+    }
+
+    const DEMO_KEY = "stamprivo_demo_db_v1";
+    function getDemoDB() {
+      let db = null;
+      try { db = JSON.parse(localStorage.getItem(DEMO_KEY) || "null"); } catch (e) {}
+      if (!db) {
+        db = {
+          shops: [FALLBACK_SHOP],
+          customers: [
+            {
+              id: "cust-1", shop_id: "shop-1", name: "Ramesh Babu", phone: "9876543210",
+              stamps: 7, total_visits: 7, rewards_won: 0, last_stamp_at: new Date().toISOString()
+            }
+          ],
+          transactions: [],
+          sponsors: [],
+          feedbacks: []
+        };
+        try { localStorage.setItem(DEMO_KEY, JSON.stringify(db)); } catch (e) {}
+      }
+      return db;
+    }
+
+    function saveDemoDB(db) {
+      try { localStorage.setItem(DEMO_KEY, JSON.stringify(db)); } catch (e) {}
+    }
+
+    function getShopMenuItems(shop) {
+      if (!shop) return [];
+      try {
+        const localSaved = JSON.parse(localStorage.getItem(`stamprivo_menu_${shop.id}`) || "null");
+        if (Array.isArray(localSaved)) return localSaved;
+      } catch (e) {}
+      return DEFAULT_SHOP_MENUS[shop.slug] || DEFAULT_SHOP_MENUS["vizag-tiffin-hub"];
+    }
+
+    function saveShopMenuItems(shop, items) {
+      try { localStorage.setItem(`stamprivo_menu_${shop.id}`, JSON.stringify(items)); } catch (e) {}
+    }
+
+    let state = {
+      view: params.get("view") || "customer",
+      shopSlug: params.get("shop") || "",
+      activeShop: FALLBACK_SHOP,
+      customerPhone: (params.get("phone") ? params.get("phone").replace(/\D/g, "").slice(-10) : "") || "",
+      customer: null,
+      counterUnlocked: false,
+      counterRole: null,
+      counterSearchPhone: "",
+      counterFoundCustomer: null,
+      adminUnlocked: false,
+      menuCategoryFilter: "ALL",
+      statusMsg: ""
+    };
+
+    try {
+      const savedPhone = localStorage.getItem("stamprivo_last_phone") || "";
+      if (!state.customerPhone && savedPhone) state.customerPhone = savedPhone;
+      const savedShop = JSON.parse(localStorage.getItem("stamprivo_cached_shop_v1") || "null");
+      if (savedShop && savedShop.name) state.activeShop = savedShop;
+    } catch (e) {}
+
+    function cleanPhone(p) {
+      return (p || "").replace(/\D/g, "").slice(-10);
+    }
+
+    function setMsg(msg) {
+      state.statusMsg = msg;
+      renderApp();
+    }
+
+    function loadCustomerLocal(phone) {
+      const p = cleanPhone(phone);
+      if (p.length !== 10) {
+        setMsg("దయచేసి 10-అంకెల మొబైల్ నంబర్ ఇవ్వండి.");
+        return;
+      }
+      state.customerPhone = p;
+      try { localStorage.setItem("stamprivo_last_phone", p); } catch (e) {}
+      const db = getDemoDB();
+      state.customer = db.customers.find(c => c.phone === p && c.shop_id === state.activeShop.id) || null;
+      renderApp();
+    }
+
+    function enrollOrOpenCustomer(e) {
+      e.preventDefault();
+      const name = (document.getElementById("custNameInput").value || "").trim();
+      const phone = cleanPhone(document.getElementById("custPhoneInput").value);
+      if (!name || phone.length !== 10) {
+        setMsg("పేరు మరియు 10-అంకెల మొబైల్ నంబర్ తప్పనిసరి.");
+        return;
+      }
+      const db = getDemoDB();
+      let existing = db.customers.find(c => c.phone === phone && c.shop_id === state.activeShop.id);
+      if (!existing) {
+        existing = {
+          id: "cust-" + Date.now(), shop_id: state.activeShop.id, name, phone,
+          stamps: 1, total_visits: 1, rewards_won: 0, last_stamp_at: new Date().toISOString()
+        };
+        db.customers.push(existing);
+        saveDemoDB(db);
+      }
+      state.customer = existing;
+      state.customerPhone = phone;
+      try { localStorage.setItem("stamprivo_last_phone", phone); } catch (e) {}
+      setMsg("🎉 మీ డిజిటల్ స్టాంప్ కార్డ్ సిద్ధమైంది!");
+    }
+
+    function unlockCounter(e) {
+      e.preventDefault();
+      const pin = (document.getElementById("counterPinInput").value || "").trim();
+      const shop = state.activeShop;
+      if (pin === shop.owner_pin) {
+        state.counterUnlocked = true;
+        state.counterRole = "OWNER";
+        setMsg("🔓 Owner Counter Unlocked");
+      } else if (pin === shop.cashier_pin) {
+        state.counterUnlocked = true;
+        state.counterRole = "CASHIER";
+        setMsg("🔓 Cashier Counter Unlocked");
+      } else {
+        setMsg("❌ తప్పు PIN!");
+      }
+    }
+
+    function searchCounterCustomer(e) {
+      e.preventDefault();
+      const q = (document.getElementById("counterPhoneSearch").value || "").trim();
+      state.counterSearchPhone = q;
+      const digits = cleanPhone(q);
+      const db = getDemoDB();
+      state.counterFoundCustomer = db.customers.find(c =>
+        c.shop_id === state.activeShop.id && ((digits.length === 10 && c.phone === digits) || c.name.toLowerCase().includes(q.toLowerCase()))
+      ) || null;
+      if (!state.counterFoundCustomer) setMsg("ఈ పేరు/నంబర్‌తో కార్డ్ లేదు.");
+      else renderApp();
+    }
+
+    function adjustStampCounter(delta) {
+      const cust = state.counterFoundCustomer;
+      const shop = state.activeShop;
+      if (!cust || !shop) return;
+      const db = getDemoDB();
+      const target = db.customers.find(c => c.id === cust.id);
+      if (!target) return;
+      target.stamps = Math.max(0, Math.min(shop.max_stamps, target.stamps + delta));
+      if (delta > 0) target.total_visits += 1;
+      saveDemoDB(db);
+      state.counterFoundCustomer = target;
+      if (state.customer && state.customer.id === target.id) state.customer = { ...target };
+      setMsg(delta > 0 ? `✅ Stamp Added (${target.stamps}/${shop.max_stamps})` : `↩️ Stamp Undo (${target.stamps}/${shop.max_stamps})`);
+    }
+
+    function redeemRewardCounter() {
+      const cust = state.counterFoundCustomer;
+      const shop = state.activeShop;
+      if (!cust || !shop || cust.stamps < shop.max_stamps) return;
+      const db = getDemoDB();
+      const target = db.customers.find(c => c.id === cust.id);
+      if (!target) return;
+      target.stamps = 0;
+      target.rewards_won = (target.rewards_won || 0) + 1;
+      saveDemoDB(db);
+      state.counterFoundCustomer = target;
+      if (state.customer && state.customer.id === target.id) state.customer = { ...target };
+      setMsg("🎁 Free Reward Redeemed!");
+    }
+
+    function addMenuItemOwner(e) {
+      e.preventDefault();
+      const name = (document.getElementById("menuItemName").value || "").trim();
+      const price = Number(document.getElementById("menuItemPrice").value || 0);
+      const category = (document.getElementById("menuItemCat").value || "General").trim();
+      if (!name || price <= 0) return;
+      const items = [...getShopMenuItems(state.activeShop), { id: "m-" + Date.now(), name, category, price, available: true }];
+      saveShopMenuItems(state.activeShop, items);
+      setMsg(`🍽️ "${name}" (₹${price}) యాడ్ అయింది!`);
+    }
+
+    function deleteMenuItemOwner(itemId) {
+      const items = getShopMenuItems(state.activeShop).filter(it => it.id !== itemId);
+      saveShopMenuItems(state.activeShop, items);
+      setMsg("🗑️ తొలగించబడింది.");
+    }
+
+    function orderMenuOnWhatsApp(shop, itemName, price) {
+      const wa = (shop.whatsapp_number || COMPANY_SUPPORT_WA).replace(/\D/g, "");
+      const text = `🍽️ *${shop.name}* — Order: *${itemName}* (₹${price})`;
+      window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, "_blank");
+    }
+
+    function unlockMasterAdmin(e) {
+      e.preventDefault();
+      if (document.getElementById("adminPassInput").value.trim() === getMasterAdminPass()) {
+        state.adminUnlocked = true;
+        setMsg("🛡️ Master Admin Unlocked");
+      } else {
+        setMsg("❌ Invalid Passkey");
+      }
+    }
+
+    function renderApp() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      const sel = document.getElementById("langSelect");
+      if (sel) sel.value = currentLang;
+
+      const shop = state.activeShop || FALLBACK_SHOP;
+
+      let html = `
+        <div class="tabs">
+          <button type="button" class="tab-btn ${state.view === "customer" ? "active" : ""}" onclick="state.view='customer';renderApp();">🎟️ Customer Card</button>
+          <button type="button" class="tab-btn ${state.view === "counter" ? "active" : ""}" onclick="state.view='counter';renderApp();">🏪 Owner Counter</button>
+          <button type="button" class="tab-btn ${state.view === "executive" ? "active" : ""}" onclick="state.view='executive';renderApp();">🤝 Executive</button>
+          <button type="button" class="tab-btn ${state.view === "admin" ? "active" : ""}" onclick="state.view='admin';renderApp();">🛡️ Master Admin</button>
+        </div>
+      `;
+
+      if (state.statusMsg) {
+        html += `<div class="card" style="background:#eff6ff; border-color:#93c5fd; padding:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:13px; font-weight:700; color:#1e3a8a;">${state.statusMsg}</span>
+            <button type="button" class="btn-sm btn-outline" onclick="state.statusMsg='';renderApp();">✕</button>
+          </div>
+        </div>`;
+      }
+
+      if (state.view === "customer") html += renderCustomerView(shop);
+      else if (state.view === "counter") html += renderCounterView(shop);
+      else if (state.view === "executive") html += renderExecutiveView(shop);
+      else html += renderAdminView(shop);
+
+      app.innerHTML = html;
+    }
+
+    function renderCustomerView(shop) {
+      const cust = state.customer;
+      const menuItems = getShopMenuItems(shop);
+      const categories = ["ALL", ...new Set(menuItems.map(m => m.category || "General"))];
+      const filteredMenu = state.menuCategoryFilter === "ALL" ? menuItems : menuItems.filter(m => (m.category || "General") === state.menuCategoryFilter);
+
+      let out = `
+        <div class="card">
+          <span class="badge badge-blue">${shop.category} • ${shop.city || ""}</span>
+          <h2 style="margin-top:6px;">${shop.name}</h2>
+          <div class="muted">🎁 <strong>${shop.tagline}</strong></div>
+        </div>
+      `;
+
+      if (!cust) {
+        out += `
+          <div class="card">
+            <h3>${t("enrollTitle")}</h3>
+            <form onsubmit="enrollOrOpenCustomer(event)">
+              <label>${t("yourName")}</label>
+              <input id="custNameInput" type="text" placeholder="Enter your name" required />
+              <label>${t("mobileNumber")}</label>
+              <input id="custPhoneInput" type="tel" value="${state.customerPhone}" placeholder="9876543210" maxlength="12" required />
+              <button class="btn btn-primary" type="submit">🚀 ${t("createCard")}</button>
+            </form>
+          </div>
+        `;
+      } else {
+        let slots = "";
+        for (let i = 1; i <= shop.max_stamps; i++) {
+          const filled = i <= cust.stamps;
+          const isReward = i === shop.max_stamps;
+          slots += `<div class="stamp-slot ${isReward ? "reward" : (filled ? "filled" : "")}">${isReward ? "🎁" : (filled ? "✓" : i)}</div>`;
+        }
+        out += `
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div><strong>${cust.name}</strong><br/><span class="muted">📱 ${cust.phone}</span></div>
+              <button type="button" class="btn-sm btn-outline" onclick="state.customer=null;renderApp();">Switch</button>
+            </div>
+            <div class="kpi-grid" style="margin-top:10px;">
+              <div class="kpi-box"><div class="kpi-val">${cust.stamps} / ${shop.max_stamps}</div><div class="kpi-lbl">${t("stampsCollected")}</div></div>
+              <div class="kpi-box"><div class="kpi-val">${cust.total_visits} • 🏆 ${cust.rewards_won || 0}</div><div class="kpi-lbl">${t("visits")}</div></div>
+            </div>
+            <div class="stamp-grid">${slots}</div>
+          </div>
+        `;
+      }
+
+      out += `
+        <div class="card">
+          <h3>📋 ఫుల్ మెనూ & ప్రైసెస్</h3>
+          <div class="tabs">
+            ${categories.map(c => `<button type="button" class="tab-btn ${state.menuCategoryFilter === c ? "active" : ""}" onclick="state.menuCategoryFilter='${c}';renderApp();">${c}</button>`).join("")}
+          </div>
+          ${filteredMenu.map(it => `
+            <div class="list-item" style="display:flex; justify-content:space-between; align-items:center;">
+              <div><strong>${it.name}</strong><br/><span class="muted" style="font-size:11px;">${it.category || "General"}</span></div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <strong>₹${it.price}</strong>
+                <button type="button" class="btn-sm btn-success" onclick="orderMenuOnWhatsApp(state.activeShop, '${it.name.replace(/'/g, "\'")}', ${it.price})">Order</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+      return out;
+    }
+
+    function renderCounterView(shop) {
+      if (!state.counterUnlocked) {
+        return `
+          <div class="card">
+            <h3>🔐 ${t("ownerLogin")}</h3>
+            <p class="muted">Owner PIN: <code>${shop.owner_pin}</code> | Cashier PIN: <code>${shop.cashier_pin}</code></p>
+            <form onsubmit="unlockCounter(event)">
+              <input id="counterPinInput" type="password" placeholder="••••" maxlength="6" required />
+              <button class="btn btn-primary" type="submit">${t("unlockCounter")}</button>
+            </form>
+          </div>
+        `;
+      }
+      const f = state.counterFoundCustomer;
+      return `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between;">
+            <strong>${shop.name} (${state.counterRole})</strong>
+            <button type="button" class="btn-sm btn-outline" onclick="state.counterUnlocked=false;renderApp();">Lock</button>
+          </div>
+          <form onsubmit="searchCounterCustomer(event)" style="margin-top:10px;">
+            <input id="counterPhoneSearch" type="text" value="${state.counterSearchPhone}" placeholder="Name or 10-digit Mobile" required />
+            <button class="btn btn-primary btn-sm" type="submit">Find Card</button>
+          </form>
+          ${f ? `
+            <div class="kpi-box" style="margin-top:10px;">
+              <strong>${f.name}</strong> (${f.stamps}/${shop.max_stamps} Stamps)
+              <div class="row" style="margin-top:8px;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="adjustStampCounter(1)">➕ Add Stamp</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="adjustStampCounter(-1)">↩️ Undo</button>
+                <button type="button" class="btn btn-success btn-sm" ${f.stamps >= shop.max_stamps ? "" : "disabled"} onclick="redeemRewardCounter()">🎁 Redeem</button>
+              </div>
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="card">
+          <h3>📋 Menu & Prices Manager</h3>
+          <form onsubmit="addMenuItemOwner(event)">
+            <div class="row">
+              <input id="menuItemName" type="text" placeholder="Item Name" required />
+              <input id="menuItemPrice" type="number" placeholder="Price ₹" required />
+            </div>
+            <input id="menuItemCat" type="text" placeholder="Category (Tiffins / Snacks)" />
+            <button class="btn btn-primary" type="submit">➕ Add Menu Item</button>
+          </form>
+          ${getShopMenuItems(shop).map(it => `
+            <div class="mycard-item">
+              <div><strong>${it.name}</strong> — ₹${it.price}</div>
+              <button type="button" class="btn-sm btn-danger" onclick="deleteMenuItemOwner('${it.id}')">✕</button>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderExecutiveView(shop) {
+      return `
+        <div class="card">
+          <h3>🤝 Executive Portal</h3>
+          <p class="muted">Active Shop: <strong>${shop.name}</strong> • ${shop.city || ""} • ${shop.state || ""}</p>
+        </div>
+      `;
+    }
+
+    function renderAdminView(shop) {
+      if (!state.adminUnlocked) {
+        return `
+          <div class="card">
+            <h3>🛡️ Master Admin Login</h3>
+            <form onsubmit="unlockMasterAdmin(event)">
+              <input id="adminPassInput" type="password" placeholder="Enter admin passkey" required />
+              <button class="btn btn-danger" type="submit">Unlock Master Admin</button>
+            </form>
+          </div>
+        `;
+      }
+      const db = getDemoDB();
+      return `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between;">
+            <h3>🛡️ Master Admin Dashboard</h3>
+            <button type="button" class="btn-sm btn-outline" onclick="state.adminUnlocked=false;renderApp();">Lock</button>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-val">${db.shops.length}</div><div class="kpi-lbl">Shops</div></div>
+            <div class="kpi-box"><div class="kpi-val">${db.customers.length}</div><div class="kpi-lbl">Cards</div></div>
+          </div>
+        </div>
+      `;
+    }
+
+    renderApp();
+  </script>
+</body>
+</html>
