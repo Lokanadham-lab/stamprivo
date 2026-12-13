@@ -3649,14 +3649,14 @@
         db.menus["shop-1"] = DEMO_SHOP1_MENU.slice(0);
         saveDB(db);
       } else {
-        const photoMap = {{ "m1": "{img_idli}", "m2": "{img_dosa}", "m3": "{img_pesarattu}", "m4": "{img_coffee}" }};
+        const photoMap = { "m1": "{img_idli}", "m2": "{img_dosa}", "m3": "{img_pesarattu}", "m4": "{img_coffee}" };
         let patched = false;
-        db.menus["shop-1"].forEach(function(it) {{
-          if (!it.photo_url && photoMap[it.id]) {{
+        db.menus["shop-1"].forEach(function(it) {
+          if (!it.photo_url && photoMap[it.id]) {
             it.photo_url = photoMap[it.id];
             patched = true;
-          }}
-        }});
+          }
+        });
         if (patched) saveDB(db);
       }
       state.activeShopId = shop.id;
