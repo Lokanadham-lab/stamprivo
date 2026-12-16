@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v115 Enterprise — Ads & Cross-Promotions Active Everywhere</title>
+  <title>Stamprivo v116 Enterprise — Cross-Promo Image/Video Upload & Save Fix</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2287,9 +2287,21 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     function saveBannersOverride(db) {
       try {
         if (!db || !Array.isArray(db.banners)) return;
+        window.__STAMPRIVO_MEM_BANNERS__ = db.banners.slice(0);
         var serialized = JSON.stringify(db.banners);
-        try { if (window.localStorage) window.localStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {}
         try { if (window.sessionStorage) window.sessionStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
+        try { if (window.localStorage) window.localStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {
+          // Fallback: strip heavy media dataUrl when localStorage quota is tight, keeping text banners
+          try {
+            var lightList = db.banners.map(function(b) {
+              var copy = Object.assign({}, b);
+              if (copy.mediaUrl && String(copy.mediaUrl).indexOf("data:") === 0) copy.mediaUrl = "";
+              if (copy.media_url && String(copy.media_url).indexOf("data:") === 0) copy.media_url = "";
+              return copy;
+            });
+            window.localStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, JSON.stringify(lightList));
+          } catch (e1b) {}
+        }
         try {
           if (serialized.length < 180000) {
             var cleanWin = String(window.name || "").replace(/STAMPRIVO_BANNERS_V114:[^|]*(\|\|)?/g, "");
@@ -2656,17 +2668,29 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             changed = true;
           }
           if (Array.isArray(rBans) && rBans.length > 0) {
-            db.banners = rBans.map(function(cb) {
+            var prevBanMap = {};
+            (db.banners || []).forEach(function(pb) { if (pb && pb.id) prevBanMap[pb.id] = pb; });
+            var mergedBans = rBans.map(function(cb) {
+              var prevB = prevBanMap[cb.id] || {};
               return {
                 id: cb.id,
                 title: cb.title,
-                subtitle: cb.subtitle || "",
-                ctaText: cb.cta_text || cb.ctaText || "Open",
-                ctaUrl: cb.cta_url || cb.ctaUrl || "https://wa.me/917013094056",
-                clicks: Number(cb.clicks || 0),
-                active: typeof cb.active === "boolean" ? cb.active : true
+                subtitle: cb.subtitle || prevB.subtitle || "",
+                area_tag: cb.area_tag || prevB.area_tag || "",
+                ctaText: cb.cta_text || cb.ctaText || prevB.ctaText || "Open",
+                ctaUrl: cb.cta_url || cb.ctaUrl || prevB.ctaUrl || "https://wa.me/917013094056",
+                mediaUrl: cb.media_url || cb.mediaUrl || prevB.mediaUrl || prevB.media_url || "",
+                mediaType: cb.media_type || cb.mediaType || prevB.mediaType || prevB.media_type || "",
+                clicks: Math.max(Number(cb.clicks || 0), Number(prevB.clicks || 0)),
+                active: typeof cb.active === "boolean" ? cb.active : (prevB.active !== false)
               };
             });
+            (db.banners || []).forEach(function(pb) {
+              if (pb && pb.id && !mergedBans.some(function(mb) { return mb.id === pb.id; })) {
+                mergedBans.unshift(pb);
+              }
+            });
+            db.banners = mergedBans;
             changed = true;
           }
           if (changed) {
@@ -5847,17 +5871,27 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         notify("⚠️ దయచేసి Image (JPG/PNG/WEBP) లేదా Video (MP4/WEBM) ఫైల్ ఎంచుకోండి.");
         return;
       }
-      const maxBytes = isVideo ? 6 * 1024 * 1024 : 2 * 1024 * 1024;
+      const maxBytes = isVideo ? 8 * 1024 * 1024 : 5 * 1024 * 1024;
       if (file.size > maxBytes) {
-        notify(isVideo ? "⚠️ వీడియో ఫైల్ 6 MB లోపు ఉండాలి (లేదా URL ఇవ్వండి)." : "⚠️ ఇమేజ్ ఫైల్ 2 MB లోపు ఉండాలి.");
+        notify(isVideo ? "⚠️ వీడియో ఫైల్ 8 MB లోపు ఉండాలి (లేదా URL ఇవ్వండి)." : "⚠️ ఇమేజ్ ఫైల్ 5 MB లోపు ఉండాలి.");
         return;
       }
       const reader = new FileReader();
       reader.onload = function() {
-        state.draftBanMediaData = String(reader.result || "");
+        const raw = String(reader.result || "");
+        if (isImage && typeof compressImageDataUrl === "function") {
+          compressImageDataUrl(raw, 640, 0.75).then(function(comp) {
+            state.draftBanMediaData = comp || raw;
+            state.draftBanMediaType = "image";
+            state.draftBanMediaName = file.name || "ad_image.jpg";
+            notify("🖼️ Image అటాచ్ అయింది: " + state.draftBanMediaName + " — ఇప్పుడు '+ Publish Cross-Promo Banner' నొక్కండి.");
+          });
+          return;
+        }
+        state.draftBanMediaData = raw;
         state.draftBanMediaType = isVideo ? "video" : "image";
         state.draftBanMediaName = file.name || (isVideo ? "ad_video.mp4" : "ad_image.jpg");
-        notify((isVideo ? "🎬 Video" : "🖼️ Image") + " అటాచ్ అయింది: " + state.draftBanMediaName);
+        notify((isVideo ? "🎬 Video" : "🖼️ Image") + " అటాచ్ అయింది: " + state.draftBanMediaName + " — ఇప్పుడు '+ Publish Cross-Promo Banner' నొక్కండి.");
       };
       reader.readAsDataURL(file);
     }
