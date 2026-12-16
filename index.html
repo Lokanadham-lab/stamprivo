@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v112 Enterprise — Instant Auto-Save Inline Menu Edit Ready</title>
+  <title>Stamprivo v113 Enterprise — Edit Button & Auto-Save Form on Every Menu Item</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -7937,10 +7937,63 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             <button class="btn btn-primary" type="submit">➕ Add Menu Item</button>
           </form>
           ${menu.map(function(m) {
+            var isEd = (window.__STAMPRIVO_INLINE_EDIT_MENU_ID__ === m.id);
+            var edPanel = isEd ? `
+              <div style="width:100%; margin-top:8px; background:#fffbeb; border:2px solid #f59e0b; border-radius:10px; padding:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                  <div>
+                    <strong style="font-size:12px; color:#92400e;">✏️ Edit: ${esc(m.name)}</strong>
+                    <span id="autoSavedBadge_${esc(m.id)}" class="badge badge-green" style="margin-left:4px;">✓ Auto-Saved</span>
+                  </div>
+                  <button type="button" class="btn-sm btn-dark" onclick="window.openInlineMenuEditForm('${esc(shop.id)}', '${esc(m.id)}')">✓ Done</button>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Item Name</label>
+                    <input type="text" value="${esc(m.name)}" oninput="window.autoSaveMenuFieldLive('${esc(shop.id)}', '${esc(m.id)}', 'name', this.value)" style="background:#fff; margin-bottom:6px;" />
+                  </div>
+                  <div>
+                    <label>Price ₹</label>
+                    <input type="number" min="0" value="${esc(m.price)}" oninput="window.autoSaveMenuFieldLive('${esc(shop.id)}', '${esc(m.id)}', 'price', this.value)" style="background:#fff; margin-bottom:6px;" />
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>Category</label>
+                    <input type="text" value="${esc(m.category || '')}" oninput="window.autoSaveMenuFieldLive('${esc(shop.id)}', '${esc(m.id)}', 'category', this.value)" style="background:#fff; margin-bottom:6px;" />
+                  </div>
+                  <div>
+                    <label>Unit / Quantity</label>
+                    <select onchange="window.autoSaveMenuFieldLive('${esc(shop.id)}', '${esc(m.id)}', 'unit_label', this.value)" style="background:#fff; margin-bottom:6px;">
+                      <option value="" ${(m.unit_label||'')===""?"selected":""}>Default (Item)</option>
+                      <option value="per kg" ${m.unit_label==="per kg"?"selected":""}>per kg (కిలోకు)</option>
+                      <option value="500 g" ${m.unit_label==="500 g"?"selected":""}>500 g (అర కిలో)</option>
+                      <option value="250 g" ${m.unit_label==="250 g"?"selected":""}>250 g (పావు కిలో)</option>
+                      <option value="pcs" ${m.unit_label==="pcs"?"selected":""}>pcs / పీసెస్</option>
+                      <option value="plate" ${m.unit_label==="plate"?"selected":""}>plate (ప్లేట్)</option>
+                      <option value="pack" ${m.unit_label==="pack"?"selected":""}>pack (ప్యాక్)</option>
+                      <option value="litre" ${m.unit_label==="litre"?"selected":""}>litre (లీటర్)</option>
+                      <option value="box" ${m.unit_label==="box"?"selected":""}>box (బాక్స్)</option>
+                    </select>
+                  </div>
+                </div>
+                <label>Short Description</label>
+                <input type="text" value="${esc(m.desc || m.description || '')}" oninput="window.autoSaveMenuFieldLive('${esc(shop.id)}', '${esc(m.id)}', 'desc', this.value)" style="background:#fff; margin-bottom:6px;" />
+                <label>Change Photo (Auto-Saves)</label>
+                <input type="file" accept="image/*" onchange="window.handleInlineMenuPhotoAutoSave('${esc(shop.id)}', '${esc(m.id)}', this)" style="padding:6px; background:#fff; margin-bottom:4px;" />
+                <div class="muted" style="color:#15803d; font-weight:700;">✓ Save బటన్ అవసరం లేకుండా టైప్ చేస్తూనే సేవ్ అవుతుంది.</div>
+              </div>
+            ` : "";
             return `
-              <div class="mycard-item">
-                <div><strong>${esc(m.name)}</strong> &mdash; ₹${m.price} <span class="muted">(${esc(m.category)})</span></div>
-                <button type="button" class="btn-sm btn-danger" onclick="removeMenuItem('${esc(m.id)}')">✕</button>
+              <div class="mycard-item" style="flex-wrap:wrap;">
+                <div style="min-width:0; flex:1;">
+                  <strong>${esc(m.name)}</strong> &mdash; ₹${m.price} ${m.unit_label ? (`<span class="badge badge-blue">${esc(m.unit_label)}</span>`) : ""} <span class="muted">(${esc(m.category)})</span>
+                </div>
+                <div style="display:flex; gap:5px; flex-shrink:0;">
+                  <button type="button" class="btn-sm btn-warning" onclick="window.openInlineMenuEditForm('${esc(shop.id)}', '${esc(m.id)}')">${isEd ? "✕" : "✏️ Edit"}</button>
+                  <button type="button" class="btn-sm btn-danger" onclick="removeMenuItem('${esc(m.id)}')">✕</button>
+                </div>
+                ${edPanel}
               </div>
             `;
           }).join("")}
@@ -8147,6 +8200,9 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           badgeEl.textContent = "✓ Auto-Saved";
           badgeEl.className = "badge badge-green";
         }
+        try {
+          if (typeof saveMenusOverride === "function") saveMenusOverride(db);
+        } catch (eOv) {}
       } catch (e) {}
     };
 
