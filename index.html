@@ -7320,23 +7320,15 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       var desc = (offerObj && offerObj.desc) || "";
       var code = (offerObj && offerObj.code) || "";
       var validText = (offerObj && offerObj.valid_till) || "";
-      return "🎁 *" + stName + "* — *SPECIAL OFFER*
-" +
-        (stArea ? ("📍 " + stArea + "
-") : "") +
-        "🔥 *" + title + "*
-" +
-        (desc ? ("📝 " + desc + "
-") : "") +
-        (code ? ("🏷️ Coupon Code: *" + code + "*
-") : "") +
-        (validText ? ("⏳ Valid Till: *" + validText + "*
-") : "") +
+      return "🎁 *" + stName + "* — *SPECIAL OFFER*\n" +
+        (stArea ? ("📍 " + stArea + "\n") : "") +
+        "🔥 *" + title + "*\n" +
+        (desc ? ("📝 " + desc + "\n") : "") +
+        (code ? ("🏷️ Coupon Code: *" + code + "*\n") : "") +
+        (validText ? ("⏳ Valid Till: *" + validText + "*\n") : "") +
         "📲 Scan QR or Open Store: " + storeUrl;
     };
 
-    
-    // --- STAMPRIVO ONE-CLICK AUTO WHATSAPP LINK BROADCAST FOR ALL SHOP CUSTOMERS ---
     window.sendCustomOfferToAllCustomersWhatsApp = function(shopId, offerId) {
       try {
         var db = getDB();
