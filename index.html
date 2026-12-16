@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v106 Enterprise — All Fixes Applied, Deduplicated & Ready</title>
+  <title>Stamprivo v107 Enterprise — Menu Unit / Quantity (per kg, pcs, plate) & All Fixes</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4706,6 +4706,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       const name = (document.getElementById("mItemName").value || "").trim();
       const price = Number(document.getElementById("mItemPrice").value || 0);
       const cat = (document.getElementById("mItemCat").value || "General").trim();
+      const unitLabel = ((document.getElementById("mItemUnit") && document.getElementById("mItemUnit").value) || "").trim();
       const desc = ((document.getElementById("mItemDesc") && document.getElementById("mItemDesc").value) || "").trim();
       const photoUrlInp = ((document.getElementById("mItemPhotoUrl") && document.getElementById("mItemPhotoUrl").value) || "").trim();
       const finalPhoto = state.draftMenuPhotoData || photoUrlInp || buildAutoMenuSvgDataUrl(name, cat);
@@ -4716,6 +4717,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         shop_id: state.activeShopId,
         name: name,
         category: cat,
+        unit_label: unitLabel,
         desc: desc,
         photo_url: finalPhoto,
         price: price,
@@ -7333,10 +7335,10 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
                   </div>
                 </div>
                 <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0;">
-                  <strong>₹${m.price}</strong>
+                  <strong>₹${m.price}${m.unit_label ? (" <span class='muted' style='font-size:10.5px;font-weight:700;'>" + esc(m.unit_label) + "</span>") : ""}</strong>
                   <div style="display:flex; gap:5px;">
-                    <button type="button" class="btn-sm btn-primary" data-id="${esc(m.id)}" data-n="${esc(m.name)}" data-p="${m.price}" onclick="addToOrderCart('${esc(shop.id)}', this.getAttribute('data-id'), this.getAttribute('data-n'), this.getAttribute('data-p'))">+ Cart</button>
-                    <button type="button" class="btn-sm btn-success" data-n="${esc(m.name)}" data-p="${m.price}" onclick="orderItemWhatsApp(getDB().shops.find(s=>s.id==='${esc(shop.id)}'), this.getAttribute('data-n'), this.getAttribute('data-p'))">Order</button>
+                    <button type="button" class="btn-sm btn-primary" data-id="${esc(m.id)}" data-n="${esc(m.name + (m.unit_label ? (' (' + m.unit_label + ')') : ''))}" data-p="${m.price}" onclick="addToOrderCart('${esc(shop.id)}', this.getAttribute('data-id'), this.getAttribute('data-n'), this.getAttribute('data-p'))">+ Cart</button>
+                    <button type="button" class="btn-sm btn-success" data-n="${esc(m.name + (m.unit_label ? (' (' + m.unit_label + ')') : ''))}" data-p="${m.price}" onclick="orderItemWhatsApp(getDB().shops.find(s=>s.id==='${esc(shop.id)}'), this.getAttribute('data-n'), this.getAttribute('data-p'))">Order</button>
                   </div>
                 </div>
               </div>
