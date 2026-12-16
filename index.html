@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v100 Enterprise — Reviewed UPI Intent Fallback + Multi-Layer Save</title>
+  <title>Stamprivo v106 Enterprise — All Fixes Applied, Deduplicated & Ready</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -170,7 +170,10 @@
     .btn-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; width: auto; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .row > * { flex: 1; min-width: 120px; }
+    .row > * { flex: 1; min-width: 132px; }
+    @media (max-width: 420px) {
+      .row > * { min-width: 100%; }
+    }
     .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
     .tab-btn {
       padding: 8px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff;
@@ -361,6 +364,7 @@
         feedbacks: [],
         qrStandOrders: [],
         stampLogs: [],
+        paymentTransactions: [],
         offlineQueue: []
       };
     }
@@ -520,6 +524,24 @@
             txnRef: txnRef,
             timeStr: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
           };
+          var custObj = (db && Array.isArray(db.customers) && window.state)
+            ? db.customers.find(function(c) { return c.id === window.state.customerId; })
+            : null;
+          var modeEl = document.getElementById("inAppPayModeSelect");
+          var utrEl = document.getElementById("inAppUtrRefInput");
+          if (typeof window.recordPaymentTransaction === "function") {
+            window.recordPaymentTransaction(db, shop, {
+              cust_id: custObj ? custObj.id : null,
+              cust_name: (custObj && custObj.name) || "Customer",
+              cust_phone: (custObj && custObj.phone) || (window.state && window.state.customerPhone) || "",
+              amount: amt,
+              mode: (modeEl && modeEl.value) || "UPI / QR",
+              upi_id: activeUpi || (shop && shop.upi_id) || "",
+              utr_ref: (utrEl && utrEl.value) ? String(utrEl.value).trim() : "",
+              txnRef: txnRef,
+              status: "PAID"
+            });
+          }
           window.state.msg = "✅ Payment Success! " + shop.name + (amt > 0 ? (" — ₹" + amt) : "") + " (" + txnRef + ")";
         }
         if (typeof renderApp === "function") renderApp();
@@ -2053,6 +2075,7 @@
         feedbacks: [],
         qrStandOrders: [],
         stampLogs: [],
+        paymentTransactions: [],
         offlineQueue: []
       };
     }
@@ -2749,6 +2772,40 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     }
 
     
+    
+    window.buildInlineSvgQrDataUrl = function(textVal, sizePx) {
+      try {
+        var sz = Number(sizePx || 160);
+        var s = String(textVal || "STAMPRIVO");
+        var hash = 2166136261;
+        for (var i = 0; i < s.length; i++) {
+          hash ^= s.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        var grid = 9;
+        var cell = Math.floor((sz - 24) / grid);
+        var offset = Math.floor((sz - cell * grid) / 2);
+        var rects = [];
+        for (var r = 0; r < grid; r++) {
+          for (var c = 0; c < grid; c++) {
+            var isFinder = (r < 2 && c < 2) || (r < 2 && c >= grid - 2) || (r >= grid - 2 && c < 2);
+            var on = isFinder ? true : ((((Math.abs(hash + r * 31 + c * 17) % 5)) < 2));
+            if (on) {
+              var fill = isFinder ? "#1d4ed8" : "#0f172a";
+              rects.push('<rect x="' + (offset + c * cell) + '" y="' + (offset + r * cell) + '" width="' + (cell - 1) + '" height="' + (cell - 1) + '" rx="2" fill="' + fill + '"/>');
+            }
+          }
+        }
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + sz + '" height="' + sz + '" viewBox="0 0 ' + sz + ' ' + sz + '">' +
+          '<rect width="' + sz + '" height="' + sz + '" rx="12" fill="#ffffff"/>' +
+          rects.join("") +
+          '</svg>';
+        return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+      } catch (e) {
+        return "";
+      }
+    };
+
     window.buildStamprivoStoreQrUrl = function(shop) {
       try {
         var baseHref = (window.location.href || "").split("?")[0];
@@ -3465,15 +3522,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
 
 
 
-    window.closeInAppUpiPayment = function() {
-      try {
-        if (window.state) {
-          window.state.upiPanelOpen = false;
-          window.state.upiPanelShopId = null;
-        }
-        if (typeof renderApp === "function") renderApp();
-      } catch (e) {}
-    };
+
 
     window.claimUpiPaymentWhatsApp = function(shopOrId, amtVal) {
       try {
@@ -3548,6 +3597,19 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           time_str: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         });
         if (typeof saveDB === "function") saveDB(db);
+        if (typeof window.recordPaymentTransaction === "function") {
+          window.recordPaymentTransaction(db, shop, {
+            cust_id: cust ? cust.id : null,
+            cust_name: custName,
+            cust_phone: custPhone,
+            amount: amt,
+            mode: payMode,
+            upi_id: (shop && shop.upi_id) || "",
+            utr_ref: utrVal || (succ ? succ.txnRef : ""),
+            txnRef: succ ? succ.txnRef : ("CLM" + String(Date.now()).slice(-8)),
+            status: "CLAIMED"
+          });
+        }
         if (typeof notify === "function") {
           notify("✅ POS లో స్టాంప్ క్లెయిమ్ పంపబడింది! ₹" + amt + " (+" + estStamps + " Stamp(s) • " + refNote + ")");
         }
@@ -3647,7 +3709,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
                 ${qrHtml}
               </div>
               ${!payId ? `<div style="margin-top:4px;"><button type="button" class="btn-sm btn-outline" onclick="if(window.state){ window.state.view='counter'; renderApp(); }">⚙️ Set UPI ID in Owner / POS</button></div>` : ""}
-              ${payId && !hasVpa ? `<div style="font-size:10.5px; color:#cbd5e1; margin-top:2px;">గమనిక: అన్ని UPI యాప్‌లలో నేరుగా పేమెంట్ జరగాలంటే Owner సెట్టింగ్స్‌లో <code>@</code> ఉన్న UPI VPA (ఉదా: name@ybl) ఎంటర్ చేయండి.</div>` : ""}
+              ${payId && !hasVpa ? `<div style="font-size:10.5px; color:#cbd5e1; margin-top:2px;">గమనిక: Owner సెట్టింగ్స్‌లో <code>@</code> ఉన్న UPI VPA (ఉదా: name@ybl) సెట్ చేయవచ్చు.</div>` : ""}${payId && /^Q[0-9]+@/i.test(payId) ? `<div style="font-size:10.5px; color:#fde68a; margin-top:3px;">💡 Merchant QR ID (${esc(payId)}): UPI యాప్‌లో <strong>Scan QR</strong> ద్వారా పైన ఉన్న QR కోడ్ స్కాన్ చేస్తే 100% సజావుగా పేమెంట్ పూర్తవుతుంది.</div>` : ""}
             </div>
 
             <div style="margin-top:10px; background:rgba(255,255,255,0.08); border-radius:12px; padding:10px;">
@@ -3698,8 +3760,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     };
 
     var closeInAppUpiPayment = window.closeInAppUpiPayment;
-    var claimUpiPaymentWhatsApp = window.claimUpiPaymentWhatsApp;
-    var renderInAppUpiPaymentCard = window.renderInAppUpiPaymentCard;
     var claimUpiPaymentWhatsApp = window.claimUpiPaymentWhatsApp;
     var renderInAppUpiPaymentCard = window.renderInAppUpiPaymentCard;
 
@@ -5720,6 +5780,9 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             notify("❌ సరైన Stamprivo Backup JSON ఫైల్ ఎంచుకోండి.");
             return;
           }
+          if (Array.isArray(parsed.shops) && typeof saveShopUpiOverride === "function") {
+            parsed.shops.forEach(function(sh) { if (sh && sh.upi_id) saveShopUpiOverride(sh); });
+          }
           saveDB(parsed);
           notify("✅ పూర్తి డేటాబేస్ బ్యాకప్ రిస్టోర్ అయింది (" + parsed.shops.length + " Shops, " + parsed.customers.length + " Customers)!");
         } catch (err) {
@@ -6405,11 +6468,96 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       try {
         var appEl = document.getElementById("app");
         if (!appEl) return;
+        ["v102-cust-tx-card", "v102-owner-tx-card", "v80-cust-guide-card", "v80-pos-extra-card", "v80-adm-extra-card"].forEach(function(oldId) {
+          var prev = document.getElementById(oldId);
+          if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+        });
         var db = getDB();
         var shop = db.shops.find(function(s) { return s.id === state.activeShopId; }) || db.shops[0];
         if (!shop) return;
 
-        // 1) Customer Panel: Quick How-to-Earn Guide + Recent Claim Status
+        // 0A) Customer Panel: Payment Transaction History (Customer చేసిన పేమెంట్ హిస్టరీ)
+        if (state.view === "customer") {
+          var allShopTx = (db.paymentTransactions || []).filter(function(tx) { return tx && tx.shop_id === shop.id; });
+          var curCustObj = (db.customers || []).find(function(c) { return c.id === state.customerId; });
+          var activePhone = cleanPhone((curCustObj && curCustObj.phone) || state.customerPhone || "");
+          var custTxList = activePhone
+            ? allShopTx.filter(function(tx) { return cleanPhone(tx.cust_phone) === activePhone || (curCustObj && tx.cust_id === curCustObj.id); })
+            : allShopTx.slice(0, 8);
+          var custTxTotal = custTxList.reduce(function(sum, tx) { return sum + Number(tx.amount || 0); }, 0);
+
+          var custTxCard = document.createElement("div");
+          custTxCard.id = "v102-cust-tx-card";
+          custTxCard.className = "card";
+          custTxCard.style.borderColor = "#93c5fd";
+          custTxCard.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <div>
+                <h3 style="margin:0;">💳 Payment Transaction History</h3>
+                <div class="muted">${activePhone ? ("Mobile: <strong>" + esc(activePhone) + "</strong> &bull; ") : ""}Total: <strong>₹${custTxTotal}</strong> (${custTxList.length})</div>
+              </div>
+              <span class="badge badge-blue">Customer History</span>
+            </div>
+            ${custTxList.length ? custTxList.slice(0, 8).map(function(tx) {
+              var stBadge = tx.status === "VERIFIED" ? "badge-green" : (tx.status === "CLAIMED" ? "badge-gold" : "badge-blue");
+              return `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed #e2e8f0; font-size:12px;">
+                  <div>
+                    <strong>₹${esc(tx.amount)}</strong> &bull; <span class="badge ${stBadge}">${esc(tx.status || "PAID")}</span>
+                    <div class="muted" style="font-size:11px;">${esc(tx.mode || "UPI / QR")} ${tx.utr_ref ? ("&bull; Ref: " + esc(tx.utr_ref)) : ("&bull; ID: " + esc(tx.txnRef))} &bull; ${esc(tx.time_str || "")}</div>
+                  </div>
+                  <code style="font-size:10.5px; background:#f1f5f9; padding:2px 6px; border-radius:6px;">${esc(tx.txnRef)}</code>
+                </div>
+              `;
+            }).join("") : `<div class="muted">ఈ షాపులో ఇంకా పేమెంట్ ట్రాన్సాక్షన్ హిస్టరీ లేదు. Payment QR / UPI ద్వారా పే చేసిన తర్వాత ఇక్కడ కనిపిస్తుంది.</div>`}
+          `;
+          appEl.appendChild(custTxCard);
+        }
+
+        // 0B) Owner / Cashier Panel: Incoming Payment Transactions History (షాపుకి వచ్చిన పేమెంట్ ట్రాన్సాక్షన్ హిస్టరీ)
+        if (state.view === "counter" && state.counterRole) {
+          var shopIncomingTx = (db.paymentTransactions || []).filter(function(tx) { return tx && tx.shop_id === shop.id; });
+          var txFilter = state.posTxStatusFilter || "ALL";
+          var shownIncomingTx = txFilter === "ALL" ? shopIncomingTx : shopIncomingTx.filter(function(tx) { return (tx.status || "PAID") === txFilter; });
+          var totalIncomingAmt = shopIncomingTx.reduce(function(sum, tx) { return sum + Number(tx.amount || 0); }, 0);
+
+          var ownerTxCard = document.createElement("div");
+          ownerTxCard.id = "v102-owner-tx-card";
+          ownerTxCard.className = "card";
+          ownerTxCard.style.borderColor = "#f59e0b";
+          ownerTxCard.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">💰 Incoming Payment Transactions (${esc(state.counterRole)})</h3>
+                <div class="muted">Total Recorded: <strong>₹${totalIncomingAmt}</strong> &bull; Transactions: <strong>${shopIncomingTx.length}</strong></div>
+              </div>
+              <select style="width:auto; min-width:120px; margin-bottom:0; padding:5px 8px; font-size:11.5px;" onchange="state.posTxStatusFilter=this.value;renderApp();">
+                <option value="ALL" ${txFilter==="ALL"?"selected":""}>All (${shopIncomingTx.length})</option>
+                <option value="PAID" ${txFilter==="PAID"?"selected":""}>PAID</option>
+                <option value="CLAIMED" ${txFilter==="CLAIMED"?"selected":""}>CLAIMED</option>
+                <option value="VERIFIED" ${txFilter==="VERIFIED"?"selected":""}>VERIFIED</option>
+              </select>
+            </div>
+            ${shownIncomingTx.length ? shownIncomingTx.slice(0, 10).map(function(tx) {
+              var stBadge = tx.status === "VERIFIED" ? "badge-green" : (tx.status === "CLAIMED" ? "badge-gold" : "badge-blue");
+              return `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px dashed #e2e8f0; font-size:12px;">
+                  <div>
+                    <strong>${esc(tx.cust_name || "Customer")}</strong> ${tx.cust_phone ? ("(" + esc(tx.cust_phone) + ")") : ""} &mdash; <strong>₹${esc(tx.amount)}</strong>
+                    <span class="badge ${stBadge}" style="margin-left:4px;">${esc(tx.status || "PAID")}</span>
+                    <div class="muted" style="font-size:11px;">${esc(tx.mode || "UPI / QR")} ${tx.utr_ref ? ("&bull; Ref: " + esc(tx.utr_ref)) : ("&bull; ID: " + esc(tx.txnRef))} &bull; ${esc(tx.time_str || "")}</div>
+                  </div>
+                  <div style="display:flex; gap:5px; flex-shrink:0;">
+                    ${tx.status !== "VERIFIED" ? `<button type="button" class="btn-sm btn-success" onclick="markPaymentTxnVerifiedInPos('${esc(shop.id)}', '${esc(tx.id)}')">✓ Verify</button>` : `<span class="badge badge-green">Verified</span>`}
+                  </div>
+                </div>
+              `;
+            }).join("") : `<div class="muted">ఈ షాపుకు ఇంకా పేమెంట్ ట్రాన్సాక్షన్లు నమోదు కాలేదు.</div>`}
+          `;
+          appEl.appendChild(ownerTxCard);
+        }
+
+                // 1) Customer Panel: Quick How-to-Earn Guide + Recent Claim Status
         if (state.view === "customer") {
           var myClaims = ((db && Array.isArray(db.billClaims)) ? db.billClaims : []).filter(function(cl) {
             if (!cl || cl.shop_id !== shop.id) return false;
@@ -6418,6 +6566,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           }).slice(0, 2);
 
           var custGuideCard = document.createElement("div");
+          custGuideCard.id = "v80-cust-guide-card";
           custGuideCard.className = "card";
           custGuideCard.style.background = "#f8fafc";
           custGuideCard.innerHTML = `
@@ -6459,6 +6608,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             }
           });
           var posExtraCard = document.createElement("div");
+          posExtraCard.id = "v80-pos-extra-card";
           posExtraCard.className = "card";
           posExtraCard.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
@@ -6488,6 +6638,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           }).length;
           var paidShops = (db.shops || []).length - trialShops;
           var admExtraCard = document.createElement("div");
+          admExtraCard.id = "v80-adm-extra-card";
           admExtraCard.className = "card";
           admExtraCard.style.background = "#fffbeb";
           admExtraCard.style.borderColor = "#f59e0b";
@@ -6500,6 +6651,60 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           `;
           appEl.appendChild(admExtraCard);
         }
+      } catch (e) {}
+    };
+
+        // --- STAMPRIVO v102 PAYMENT TRANSACTION HISTORY (CUSTOMER & OWNER/CASHIER) ---
+    window.recordPaymentTransaction = function(db, shop, entry) {
+      try {
+        if (!db) db = getDB();
+        db.paymentTransactions = Array.isArray(db.paymentTransactions) ? db.paymentTransactions : [];
+        var txnRef = (entry && entry.txnRef) || ("TXN" + String(Date.now()).slice(-8));
+        var existingIdx = db.paymentTransactions.findIndex(function(t) { return t && t.txnRef === txnRef; });
+        var rec = {
+          id: (entry && entry.id) || ("ptx-" + Date.now() + "-" + Math.floor(Math.random() * 1000)),
+          shop_id: (shop && shop.id) || (entry && entry.shop_id) || "shop-1",
+          shop_name: (shop && shop.name) || (entry && entry.shop_name) || "Store",
+          cust_id: (entry && entry.cust_id) || (window.state && window.state.customerId) || null,
+          cust_name: (entry && entry.cust_name) || "Customer",
+          cust_phone: String((entry && entry.cust_phone) || (window.state && window.state.customerPhone) || "").replace(/\D/g, "").slice(-10),
+          amount: Number((entry && entry.amount) || 0),
+          mode: (entry && entry.mode) || "UPI / QR",
+          upi_id: (entry && entry.upi_id) || (shop && shop.upi_id) || "",
+          utr_ref: (entry && entry.utr_ref) || "",
+          txnRef: txnRef,
+          status: (entry && entry.status) || "PAID",
+          ts: Number((entry && entry.ts) || Date.now()),
+          time_str: (entry && entry.time_str) || new Date().toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+        };
+        if (existingIdx !== -1) {
+          db.paymentTransactions[existingIdx] = Object.assign({}, db.paymentTransactions[existingIdx], rec);
+        } else {
+          db.paymentTransactions.unshift(rec);
+        }
+        if (db.paymentTransactions.length > 300) {
+          db.paymentTransactions = db.paymentTransactions.slice(0, 300);
+        }
+        if (typeof saveDB === "function") saveDB(db);
+        return rec;
+      } catch (e) {
+        return null;
+      }
+    };
+
+    window.markPaymentTxnVerifiedInPos = function(shopId, txnId) {
+      try {
+        var db = getDB();
+        var tx = (db.paymentTransactions || []).find(function(x) { return x && x.id === txnId && x.shop_id === shopId; });
+        if (!tx) return;
+        tx.status = "VERIFIED";
+        saveDB(db);
+        if (tx.cust_phone && window.state) {
+          window.state.counterSearch = tx.cust_phone;
+          var foundCust = (db.customers || []).find(function(c) { return c.shop_id === shopId && c.phone === tx.cust_phone; });
+          if (foundCust) window.state.counterFoundId = foundCust.id;
+        }
+        notify("✅ Payment #" + tx.txnRef + " (₹" + tx.amount + ") VERIFIED గా మార్క్ చేయబడింది!");
       } catch (e) {}
     };
 
@@ -6747,6 +6952,13 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           var el = document.getElementById(id);
           return el ? el.value : "";
         };
+    window.toggleShopProfileEdit = function(shopId) {
+      try {
+        if (typeof window.openShopProfileModal === "function") {
+          window.openShopProfileModal(shopId);
+        }
+      } catch (e) {}
+    };
 
         var newName = String(g("modalProfName") || shop.name || "").trim();
         var newCat = String(g("modalProfCat") || shop.category || "Retail").trim();
@@ -6789,15 +7001,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         if (modalRoot) modalRoot.innerHTML = "";
         if (typeof renderApp === "function") renderApp();
       } catch (err) {}
-    };
-
-    
-    window.toggleShopProfileEdit = function(shopId) {
-      try {
-        if (typeof window.openShopProfileModal === "function") {
-          window.openShopProfileModal(shopId);
-        }
-      } catch (e) {}
     };
 
     window.renderShopProfileAndUpiEditor = function(shop) {
@@ -8256,12 +8459,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     
     // --- STAMPRIVO v85 COMPREHENSIVE AUDIT, CASHIER EDIT & VERIFIED ENTRY FIX ---
     window.STAMPRIVO_V85_VERSION = "v85";
-
-    window.toggleShopProfileEdit = function(shopId) {
-      if (typeof window.openShopProfileModal === "function") {
-        window.openShopProfileModal(shopId);
-      }
-    };
 
     window.payViaUpi = function(shopOrId, amtVal) {
       var sid = (shopOrId && typeof shopOrId === "object") ? shopOrId.id : shopOrId;
