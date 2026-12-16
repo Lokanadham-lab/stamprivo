@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v100 Enterprise — Reviewed UPI Intent Fallback + Multi-Layer Save</title>
+  <title>Stamprivo v93 Enterprise — Always-Visible Payment QR, Amount Input & UPI App Launcher in Customer Panel</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -374,14 +374,16 @@
     window.buildCleanUpiIntentLink = function(upiId, payeeName, amountVal) {
       var pa = String(upiId || "").trim().replace(/\s+/g, "");
       if (!pa) return "";
-      var pn = String(payeeName || "Store").replace(/[^a-zA-Z0-9 ]+/g, " ").trim().slice(0, 35) || "Store";
+      var pn = String(payeeName || "Merchant").replace(/[^a-zA-Z0-9 ]+/g, " ").trim().slice(0, 40) || "Merchant";
       var amt = Number(amountVal || 0);
+      var txnRef = "SR" + String(Date.now()).slice(-10);
+      var note = encodeURIComponent(pn + " Payment");
       var url = "upi://pay?pa=" + encodeURIComponent(pa) +
                 "&pn=" + encodeURIComponent(pn) +
+                "&tr=" + encodeURIComponent(txnRef) +
+                "&tn=" + note +
                 "&cu=INR";
-      if (isFinite(amt) && amt > 0) {
-        url += "&am=" + Number(amt).toFixed(2);
-      }
+      if (amt > 0) url += "&am=" + amt.toFixed(2);
       return url;
     };
 
@@ -468,7 +470,6 @@
         if (chosen) {
           shop.upi_id = chosen;
           if (typeof saveDB === "function") saveDB(db);
-        if (typeof saveShopUpiOverride === "function") saveShopUpiOverride(shop);
           if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         }
         if (window.state) {
@@ -505,7 +506,6 @@
         if (activeUpi) {
           shop.upi_id = activeUpi;
           if (typeof saveDB === "function") saveDB(db);
-        if (typeof saveShopUpiOverride === "function") saveShopUpiOverride(shop);
           if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         }
         var txnRef = "TXN" + String(Date.now()).slice(-8);
@@ -2100,96 +2100,6 @@
 
     const LIVE_PERSIST_KEY = "stamprivo_live_state_v53";
 
-
-const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
-    const UPI_COOKIE_NAME = "stamprivo_upi_v96";
-
-    function __readUpiMapFromAllSources() {
-      var map = {};
-      try {
-        if (window.sessionStorage) {
-          var sRaw = window.sessionStorage.getItem(UPI_PERSIST_OVERRIDE_KEY);
-          if (sRaw) Object.assign(map, JSON.parse(sRaw));
-        }
-      } catch (e1) {}
-      try {
-        if (window.localStorage) {
-          var lRaw = window.localStorage.getItem(UPI_PERSIST_OVERRIDE_KEY);
-          if (lRaw) Object.assign(map, JSON.parse(lRaw));
-        }
-      } catch (e2) {}
-      try {
-        if (window.name && window.name.indexOf("STAMPRIVO_UPI_V96:") !== -1) {
-          var idx = window.name.indexOf("STAMPRIVO_UPI_V96:");
-          var part = window.name.slice(idx + 18).split("||")[0];
-          if (part) Object.assign(map, JSON.parse(part));
-        }
-      } catch (e3) {}
-      try {
-        var mCookie = document.cookie.match(new RegExp("(?:^|; )" + UPI_COOKIE_NAME + "=([^;]*)"));
-        if (mCookie && mCookie[1]) {
-          Object.assign(map, JSON.parse(decodeURIComponent(mCookie[1])));
-        }
-      } catch (e4) {}
-      return map;
-    }
-
-    function __writeUpiMapToAllSources(map) {
-      var serialized = "";
-      try { serialized = JSON.stringify(map || {}); } catch (e0) { return; }
-      try { if (window.localStorage) window.localStorage.setItem(UPI_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {}
-      try { if (window.sessionStorage) window.sessionStorage.setItem(UPI_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
-      try {
-        var cleanWin = String(window.name || "").replace(/STAMPRIVO_UPI_V96:[^|]*(\|\|)?/g, "");
-        window.name = cleanWin + "STAMPRIVO_UPI_V96:" + serialized + "||";
-      } catch (e3) {}
-      try {
-        if (serialized.length < 3400) {
-          document.cookie = UPI_COOKIE_NAME + "=" + encodeURIComponent(serialized) + "; path=/; max-age=31536000; SameSite=Lax";
-        }
-      } catch (e4) {}
-    }
-
-    function saveShopUpiOverride(shop) {
-      try {
-        if (!shop || !shop.id) return;
-        var map = __readUpiMapFromAllSources();
-        map[shop.id] = {
-          upi_id: String(shop.upi_id || "").trim(),
-          business_upi_id: String(shop.business_upi_id || "").trim(),
-          personal_upi_id: String(shop.personal_upi_id || "").trim(),
-          account_mode: String(shop.account_mode || "Business").trim(),
-          bank_holder_name: String(shop.bank_holder_name || "").trim(),
-          bank_account_no: String(shop.bank_account_no || "").trim(),
-          bank_ifsc: String(shop.bank_ifsc || "").trim(),
-          updated_at_ts: Number(shop.updated_at_ts || Date.now())
-        };
-        __writeUpiMapToAllSources(map);
-      } catch (e) {}
-    }
-
-    function applyShopUpiOverrides(db) {
-      try {
-        if (!db || !Array.isArray(db.shops)) return;
-        var map = __readUpiMapFromAllSources();
-        if (!map || typeof map !== "object") return;
-        db.shops.forEach(function(s) {
-          if (!s || !s.id || !map[s.id]) return;
-          var ov = map[s.id];
-          if (ov.upi_id !== undefined && ov.upi_id !== "") s.upi_id = ov.upi_id;
-          if (ov.business_upi_id !== undefined) s.business_upi_id = ov.business_upi_id;
-          if (ov.personal_upi_id !== undefined) s.personal_upi_id = ov.personal_upi_id;
-          if (ov.account_mode) s.account_mode = ov.account_mode;
-          if (ov.bank_holder_name !== undefined) s.bank_holder_name = ov.bank_holder_name;
-          if (ov.bank_account_no !== undefined) s.bank_account_no = ov.bank_account_no;
-          if (ov.bank_ifsc !== undefined) s.bank_ifsc = ov.bank_ifsc;
-          if (ov.updated_at_ts) s.updated_at_ts = ov.updated_at_ts;
-        });
-      } catch (e) {}
-    }
-
-
-
     function getDB() {
       if (!window.__STAMPRIVO_CLOUD_DB__ || !Array.isArray(window.__STAMPRIVO_CLOUD_DB__.shops)) {
         try {
@@ -2210,7 +2120,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       db.offlineQueue = [];
       db.qrStandOrders = db.qrStandOrders || [];
       db.stampLogs = db.stampLogs || [];
-      applyShopUpiOverrides(db);
       return db;
     }
 
@@ -2487,7 +2396,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             if (mergedList.length > 0) {
               db.shops = mergedList;
               ensureKiranaShopPresent(db);
-              applyShopUpiOverrides(db);
               changed = true;
             }
           }
@@ -3599,14 +3507,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           a.rel = "noopener noreferrer";
           document.body.appendChild(a);
           a.click();
-          setTimeout(function() {
-            if (a && a.parentNode) a.parentNode.removeChild(a);
-            try {
-              if (!document.hidden) {
-                window.location.href = upiIntentUrl;
-              }
-            } catch (eLoc) {}
-          }, 350);
+          setTimeout(function() { if (a && a.parentNode) a.parentNode.removeChild(a); }, 350);
           if (typeof notify === "function") {
             notify("📲 UPI Apps ఓపెన్ అవుతున్నాయి (" + payId + (amt > 0 ? (" • ₹" + amt) : "") + ") — మీ ఫోన్‌లోని UPI యాప్ ఎంచుకొని పేమెంట్ పూర్తి చేయండి.");
           }
@@ -3619,8 +3520,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         if (!shop) return "";
         var payId = String(shop.upi_id || "").trim();
         var hasVpa = payId.indexOf("@") !== -1;
-        var rawAmt = (window.state && window.state.upiPanelAmt) ? Number(window.state.upiPanelAmt) : 0;
-        var amt = (isFinite(rawAmt) && rawAmt > 0) ? Math.round(rawAmt) : 0;
+        var amt = Number((window.state && window.state.upiPanelAmt) || 0);
         var step = Math.max(10, Number(shop.bill_step || 100));
         var estStamps = amt > 0 ? (Math.max(1, Math.floor(amt / step)) * (shop.happy_hour ? 2 : 1)) : 0;
 
@@ -3642,24 +3542,23 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             </div>
 
             <div style="text-align:center; margin-top:10px;">
-              <div style="font-size:11.5px; font-weight:800; color:#fde68a;">${payId ? ("Scan QR with Any UPI App " + (amt > 0 ? ("• ₹" + amt) : "")) : "⚠️ Owner సెట్టింగ్స్‌లో UPI ID ఇంకా సెట్ చేయలేదు (ప్రస్తుతం Store Link QR)"}</div>
+              <div style="font-size:11.5px; font-weight:800; color:#fde68a;">${payId ? ("Scan QR with Any UPI App " + (amt > 0 ? ("• ₹" + esc(amt)) : "")) : "Owner QR (Owner సెట్టింగ్స్‌లో UPI ID సెట్ చేస్తే Payment QR జనరేట్ అవుతుంది)"}</div>
               <div class="upi-checkout-qr">
                 ${qrHtml}
               </div>
-              ${!payId ? `<div style="margin-top:4px;"><button type="button" class="btn-sm btn-outline" onclick="if(window.state){ window.state.view='counter'; renderApp(); }">⚙️ Set UPI ID in Owner / POS</button></div>` : ""}
-              ${payId && !hasVpa ? `<div style="font-size:10.5px; color:#cbd5e1; margin-top:2px;">గమనిక: అన్ని UPI యాప్‌లలో నేరుగా పేమెంట్ జరగాలంటే Owner సెట్టింగ్స్‌లో <code>@</code> ఉన్న UPI VPA (ఉదా: name@ybl) ఎంటర్ చేయండి.</div>` : ""}
+              ${!hasVpa && payId ? `<div style="font-size:10.5px; color:#cbd5e1; margin-top:2px;">గమనిక: అన్ని UPI యాప్‌లలో నేరుగా పేమెంట్ జరగాలంటే Owner సెట్టింగ్స్‌లో <code>@</code> ఉన్న UPI VPA (ఉదా: name@ybl) ఎంటర్ చేయండి.</div>` : ""}
             </div>
 
             <div style="margin-top:10px; background:rgba(255,255,255,0.08); border-radius:12px; padding:10px;">
               <label style="color:#fde68a;">Enter Amount (₹)</label>
-              <input id="custLivePayAmtInput" type="number" min="1" value="${amt > 0 ? amt : ''}" placeholder="Enter Amount ₹ (e.g. 100, 250)" oninput="if(window.state) window.state.upiPanelAmt = Number(this.value || 0);" style="margin-bottom:6px; background:#fff; color:#0f172a; font-weight:800;" />
+              <input id="custLivePayAmtInput" type="number" min="1" value="${amt > 0 ? esc(amt) : ''}" placeholder="Enter Amount ₹ (e.g. 100, 250)" oninput="if(window.state) window.state.upiPanelAmt = Number(this.value || 0);" style="margin-bottom:6px; background:#fff; color:#0f172a; font-weight:800;" />
               <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px;">
                 ${[50, 100, 200, 500].map(function(qAmt) {
                   return `<button type="button" class="btn-sm btn-outline" style="padding:4px 8px; font-size:11px;" onclick="if(window.state){ window.state.upiPanelAmt=${qAmt}; } var el=document.getElementById('custLivePayAmtInput'); if(el) el.value=${qAmt}; renderApp();">₹${qAmt}</button>`;
                 }).join("")}
               </div>
 
-              <button type="button" class="btn btn-warning" style="font-size:14px; font-weight:900;" onclick="triggerAllUpiAppsChooser('${esc(shop.id)}')">💳 Pay ${amt > 0 ? ("₹" + amt + " ") : ""}via UPI Apps</button>
+              <button type="button" class="btn btn-warning" style="font-size:14px; font-weight:900;" onclick="triggerAllUpiAppsChooser('${esc(shop.id)}')">💳 Pay ${amt > 0 ? ("₹" + esc(amt) + " ") : ""}via UPI Apps</button>
 
               <div class="row" style="margin-top:8px;">
                 <div>
@@ -3716,46 +3615,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       return shop;
     };
 
-
-    window.quickUpdateShopUpiId = function(shopId) {
-      try {
-        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
-        var shop = (db && Array.isArray(db.shops) && (db.shops.find(function(s) { return s && s.id === shopId; }) || db.shops[0])) || null;
-        if (!shop) return;
-        var activeEl = document.getElementById("ownActiveUpi_" + shop.id);
-        var bizEl = document.getElementById("ownBizUpi_" + shop.id);
-        var persEl = document.getElementById("ownPersUpi_" + shop.id);
-        var modeEl = document.getElementById("ownAccMode_" + shop.id);
-
-        if (modeEl && modeEl.value) shop.account_mode = modeEl.value;
-        if (bizEl) shop.business_upi_id = String(bizEl.value || "").trim().replace(/\s+/g, "");
-        if (persEl) shop.personal_upi_id = String(persEl.value || "").trim().replace(/\s+/g, "");
-
-        var chosen = "";
-        if (activeEl && String(activeEl.value || "").trim()) {
-          chosen = String(activeEl.value || "").trim().replace(/\s+/g, "");
-        } else if (shop.account_mode === "Personal" && shop.personal_upi_id) {
-          chosen = shop.personal_upi_id;
-        } else if (shop.business_upi_id) {
-          chosen = shop.business_upi_id;
-        } else if (shop.personal_upi_id) {
-          chosen = shop.personal_upi_id;
-        }
-
-        if (chosen) {
-          shop.upi_id = chosen;
-        }
-        shop.updated_at_ts = Date.now();
-        if (typeof saveDB === "function") saveDB(db);
-        if (typeof saveShopUpiOverride === "function") saveShopUpiOverride(shop);
-        if (typeof syncUpsert === "function") syncUpsert("shops", shop);
-        if (window.state) {
-          window.state.msg = "✅ UPI ID అప్‌డేట్ అయింది: " + shop.upi_id;
-        }
-        if (typeof renderApp === "function") renderApp();
-      } catch (e) {}
-    };
-
     window.saveOwnerAccountAndGenerateQr = function(e, shopId) {
       if (e && e.preventDefault) e.preventDefault();
       try {
@@ -3809,7 +3668,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         shop.updated_at_ts = Date.now();
 
         if (typeof saveDB === "function") saveDB(db);
-        if (typeof saveShopUpiOverride === "function") saveShopUpiOverride(shop);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         if (window.state) {
           window.state.msg = "✅ సేవ్ అయింది! Active UPI: " + shop.upi_id + (shop.business_upi_id ? (" | Biz: " + shop.business_upi_id) : "") + (shop.personal_upi_id ? (" | Pers: " + shop.personal_upi_id) : "");
@@ -3830,7 +3688,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         else if (shop.business_upi_id && cleanU === shop.business_upi_id) shop.account_mode = "Business";
         shop.updated_at_ts = Date.now();
         if (typeof saveDB === "function") saveDB(db);
-        if (typeof saveShopUpiOverride === "function") saveShopUpiOverride(shop);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         if (window.state) window.state.msg = "🔄 Active Payment QR UPI switched to: " + cleanU;
         if (typeof renderApp === "function") renderApp();
@@ -3886,7 +3743,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             </div>
 
             <label>Primary Active Payment UPI ID</label>
-            <div class="row" style="align-items:center; margin-bottom:6px;"><input id="ownActiveUpi_${esc(shop.id)}" type="text" value="${esc(activeUpi)}" placeholder="Enter active UPI ID (e.g. name@ybl)" required style="margin-bottom:0; font-weight:800;" /><button type="button" class="btn btn-warning btn-sm" onclick="quickUpdateShopUpiId('${esc(shop.id)}')">⚡ Update UPI</button></div>
+            <input id="ownActiveUpi_${esc(shop.id)}" type="text" value="${esc(activeUpi)}" placeholder="Enter active UPI ID (e.g. name@ybl)" required />
 
             <div style="margin-top:6px; padding-top:8px; border-top:1px dashed #cbd5e1;">
               <div style="font-size:11.5px; font-weight:800; color:#0f172a; margin-bottom:5px;">🏦 Bank Account Details (Owner Only — Customer కి కనిపించవు)</div>
@@ -4579,7 +4436,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         cust.last_stamp_ts = Date.now();
         if (typeof logStampActivity === "function") logStampActivity(db, shop, cust, "QUICK_LIST_PLUS", 1, 0);
         if (typeof saveDB === "function") saveDB(db);
-        if (typeof saveShopUpiOverride === "function") saveShopUpiOverride(shop);
         if (typeof syncUpsert === "function") syncUpsert("customers", cust);
         state.counterFoundId = cust.id;
         state.counterSearch = cust.phone;
@@ -6504,7 +6360,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     };
 
     function renderApp() {
-      try { applyShopUpiOverrides(getDB()); } catch (eOv) {}
       const app = document.getElementById("app");
       const sel = document.getElementById("langSelect");
       if (sel) sel.value = currentLang;
@@ -6791,26 +6646,16 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       } catch (err) {}
     };
 
-    
-    window.toggleShopProfileEdit = function(shopId) {
-      try {
-        if (typeof window.openShopProfileModal === "function") {
-          window.openShopProfileModal(shopId);
-        }
-      } catch (e) {}
-    };
-
     window.renderShopProfileAndUpiEditor = function(shop) {
       if (!shop) return "";
       var cleanAreaVal = (typeof formatCleanAreaLabel === "function") ? formatCleanAreaLabel(shop.village_area, "") : (shop.village_area || "");
       var wa10 = String(shop.whatsapp || "").replace(/\D/g, "").slice(-10);
-      var walletHtml = (typeof window.renderShopWalletAndBankSection === "function") ? window.renderShopWalletAndBankSection(shop) : "";
 
       return `
         <div class="card" style="background:#f8fafc; border:1.5px solid #cbd5e1; margin-top:10px; padding:12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <div style="font-size:12.5px; font-weight:800; color:#0f172a;">🏪 ${esc(shop.name)} ${shop.upi_id ? `<span class="badge badge-green">UPI: ${esc(shop.upi_id)}</span>` : `<span class="badge badge-gold">No UPI Set</span>`}</div>
+              <div style="font-size:12.5px; font-weight:800; color:#0f172a;">🏪 ${esc(shop.name)} ${shop.upi_id ? `<span class="badge badge-green">UPI: ${esc(shop.upi_id)}</span>` : ""}</div>
               <div style="font-size:12px; color:#334155; margin-top:4px;">
                 ${wa10 ? `📱 <strong>WA:</strong> ${esc(wa10)}` : `<span class="muted">Loyalty &amp; Stamp Counter Active</span>`}
               </div>
@@ -6819,7 +6664,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             <button type="button" class="btn btn-warning btn-sm" onclick="openShopProfileModal('${esc(shop.id)}')">✏️ Edit Profile</button>
           </div>
         </div>
-        ${walletHtml}
       `;
     };
 
