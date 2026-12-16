@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v113 Enterprise — Edit Button & Auto-Save Form on Every Menu Item</title>
+  <title>Stamprivo v114 Enterprise — Reliable Ads & Cross-Promotions Ready</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2248,6 +2248,69 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       } catch (e) {}
     }
 
+    
+    const BANNERS_PERSIST_OVERRIDE_KEY = "stamprivo_banners_v114";
+
+    function __readBannersFromAllSources() {
+      var arr = null;
+      try {
+        if (window.sessionStorage) {
+          var sRaw = window.sessionStorage.getItem(BANNERS_PERSIST_OVERRIDE_KEY);
+          if (sRaw) {
+            var pS = JSON.parse(sRaw);
+            if (Array.isArray(pS)) arr = pS;
+          }
+        }
+      } catch (e1) {}
+      try {
+        if (window.localStorage) {
+          var lRaw = window.localStorage.getItem(BANNERS_PERSIST_OVERRIDE_KEY);
+          if (lRaw) {
+            var pL = JSON.parse(lRaw);
+            if (Array.isArray(pL)) arr = pL;
+          }
+        }
+      } catch (e2) {}
+      try {
+        if (window.name && window.name.indexOf("STAMPRIVO_BANNERS_V114:") !== -1) {
+          var idx = window.name.indexOf("STAMPRIVO_BANNERS_V114:");
+          var part = window.name.slice(idx + 23).split("||")[0];
+          if (part) {
+            var pW = JSON.parse(part);
+            if (Array.isArray(pW)) arr = pW;
+          }
+        }
+      } catch (e3) {}
+      return arr;
+    }
+
+    function saveBannersOverride(db) {
+      try {
+        if (!db || !Array.isArray(db.banners)) return;
+        var serialized = JSON.stringify(db.banners);
+        try { if (window.localStorage) window.localStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {}
+        try { if (window.sessionStorage) window.sessionStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
+        try {
+          if (serialized.length < 180000) {
+            var cleanWin = String(window.name || "").replace(/STAMPRIVO_BANNERS_V114:[^|]*(\|\|)?/g, "");
+            window.name = cleanWin + "STAMPRIVO_BANNERS_V114:" + serialized + "||";
+          }
+        } catch (e3) {}
+      } catch (e) {}
+    }
+
+    function applyBannersOverride(db) {
+      try {
+        if (!db) return;
+        var saved = __readBannersFromAllSources();
+        if (Array.isArray(saved) && saved.length > 0) {
+          db.banners = saved;
+        } else if (!Array.isArray(db.banners)) {
+          db.banners = [];
+        }
+      } catch (e) {}
+    }
+
     function applyShopUpiOverrides(db) {
       try {
         if (!db || !Array.isArray(db.shops)) return;
@@ -2292,6 +2355,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       db.stampLogs = db.stampLogs || [];
       applyShopUpiOverrides(db);
       applyMenusOverride(db);
+      applyBannersOverride(db);
       return db;
     }
 
@@ -2299,6 +2363,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       window.__STAMPRIVO_CLOUD_DB__ = db;
       try {
         saveMenusOverride(db);
+        saveBannersOverride(db);
       } catch (e0) {}
       try {
         localStorage.setItem(LIVE_PERSIST_KEY, JSON.stringify(db));
@@ -5797,7 +5862,8 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       e.preventDefault();
       const title = (document.getElementById("banTitle").value || "").trim();
       const sub = (document.getElementById("banSub").value || "").trim();
-      const url = (document.getElementById("banUrl").value || "https://wa.me/917013094056").trim();
+      const areaTag = ((document.getElementById("banAreaTag") && document.getElementById("banAreaTag").value) || "").trim();
+      const url = ((document.getElementById("banUrl").value || "").trim()) || "https://wa.me/917013094056";
       const mediaUrlInput = ((document.getElementById("banMediaUrl") && document.getElementById("banMediaUrl").value) || "").trim();
       if (!title) return;
 
@@ -5824,6 +5890,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         id: banId,
         title: title,
         subtitle: sub,
+        area_tag: areaTag,
         ctaText: "Open",
         ctaUrl: url,
         mediaUrl: finalMediaUrl,
