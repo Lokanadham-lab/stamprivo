@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v110 Enterprise — Smooth Menu Image Upload, Edit Menu & Unit / Quantity</title>
+  <title>Stamprivo v111 Enterprise — Full Menu Add, Edit & Update Option Ready</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -8090,6 +8090,99 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         ` : ""}
       `;
     }
+
+    
+    window.renderCounterMenuManagerCard = function(db, shop) {
+      try {
+        if (!shop) return "";
+        var sid = shop.id || "shop-1";
+        var menuList = (db && db.menus && Array.isArray(db.menus[sid])) ? db.menus[sid] : [];
+        return `
+          <div class="card" id="counterMenuManagerCard" style="border-color:#93c5fd; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;">📋 మెనూ ఐటమ్స్ &amp; ప్రైసెస్ అప్‌డేట్ (Add / Edit / Update)</h3>
+                <div class="muted">సేవ్ చేసిన ప్రతి ఐటమ్ పక్కన <strong>✏️ Edit</strong> బటన్ ద్వారా పేరు, ధర, యూనిట్, ఫోటో మార్చవచ్చు.</div>
+              </div>
+              <button type="button" class="btn-sm btn-outline" onclick="restoreDemoMenu('${esc(sid)}')">🔄 Restore Demo Menu</button>
+            </div>
+
+            <form onsubmit="saveMenuItem(event)">
+              <div class="row">
+                <div>
+                  <label>Item Name (ఐటమ్ పేరు)</label>
+                  <input id="mItemName" type="text" placeholder="e.g. Masala Dosa or Basmati Rice" required />
+                </div>
+                <div>
+                  <label>Price ₹ (ధర)</label>
+                  <input id="mItemPrice" type="number" min="1" placeholder="Price ₹" required />
+                </div>
+              </div>
+              <div class="row">
+                <div>
+                  <label>Category (కేటగిరీ)</label>
+                  <input id="mItemCat" type="text" placeholder="e.g. Tiffins, Grocery, Beverages" />
+                </div>
+                <div>
+                  <label>Unit / Quantity (యూనిట్)</label>
+                  <select id="mItemUnit">
+                    <option value="">Default (Item)</option>
+                    <option value="per kg">per kg (కిలోకు)</option>
+                    <option value="500 g">500 g (అర కిలో)</option>
+                    <option value="250 g">250 g (పావు కిలో)</option>
+                    <option value="pcs">pcs / పీసెస్</option>
+                    <option value="plate">plate (ప్లేట్)</option>
+                    <option value="pack">pack (ప్యాక్)</option>
+                    <option value="litre">litre (లీటర్)</option>
+                    <option value="box">box (బాక్స్)</option>
+                  </select>
+                </div>
+              </div>
+              <label>Short Description (వివరణ)</label>
+              <input id="mItemDesc" type="text" placeholder="Short Description (e.g. Served hot with chutney & sambar)" />
+              <div class="row">
+                <button type="button" class="btn btn-warning btn-sm" onclick="generateAutoMenuImage()">✨ Auto-Generate Product Image</button>
+                <input type="file" accept="image/*" onchange="handleDraftMenuPhotoFile(this)" style="padding:6px;" />
+              </div>
+              <div id="draftMenuPhotoStatus" class="muted" style="display:none; color:#15803d; font-weight:700; margin-bottom:6px;"></div>
+              <input id="mItemPhotoUrl" type="text" placeholder="లేదా Image Direct URL (Optional)" />
+              <button type="submit" class="btn btn-primary">+ Add Menu Item</button>
+            </form>
+
+            <div style="margin-top:14px; border-top:1.5px solid #e2e8f0; padding-top:10px;">
+              <div style="font-size:12.5px; font-weight:800; color:#0f172a; margin-bottom:8px;">
+                ✏️ Saved Menu Items &mdash; Edit / Update (${menuList.length})
+              </div>
+              ${menuList.length ? menuList.map(function(m) {
+                var thumb = (m.photo_url || m.photoUrl)
+                  ? `<img class="menu-thumb" src="${esc(m.photo_url || m.photoUrl)}" alt="${esc(m.name)}" loading="lazy" />`
+                  : `<span class="menu-thumb-placeholder">🍽️</span>`;
+                return `
+                  <div class="list-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                      ${thumb}
+                      <div style="min-width:0;">
+                        <strong>${esc(m.name)}</strong> &mdash; <strong>₹${esc(m.price)}</strong>
+                        ${m.unit_label ? (`<span class="badge badge-blue" style="margin-left:4px;">${esc(m.unit_label)}</span>`) : ""}
+                        <div class="muted">${esc(m.category || "General")}${m.desc ? (" &bull; " + esc(m.desc)) : ""}</div>
+                      </div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-shrink:0;">
+                      <button type="button" class="btn-sm btn-warning" onclick="openEditMenuItemModal('${esc(sid)}', '${esc(m.id)}')">✏️ Edit &amp; Update</button>
+                      <button type="button" class="btn-sm btn-outline" onclick="removeMenuItem('${esc(m.id)}')">🗑️</button>
+                    </div>
+                  </div>
+                `;
+              }).join("") : `<div class="muted">ఈ షాపులో ఇంకా మెనూ ఐటమ్స్ లేవు. పైన ఫారమ్ ద్వారా కొత్త ఐటమ్ యాడ్ చేయండి.</div>`}
+            </div>
+          </div>
+        
+          ${window.renderCounterMenuManagerCard(db, shop)}
+        `;
+      } catch (e) {
+        return "";
+      }
+    };
 
     function renderExecutive(db) {
       if (!state.execLoggedId) {
