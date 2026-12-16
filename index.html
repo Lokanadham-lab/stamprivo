@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v117 Enterprise — Clean UI, Hardened Security, Media & Deploy Ready</title>
+  <title>Stamprivo Enterprise — Loyalty & Cross-Promo Platform</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -29,7 +29,7 @@
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 56px; }
     .topbar {
       background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-      color: #fff; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      color: #fff; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px;
       position: sticky; top: 0; z-index: 60; box-shadow: 0 3px 12px rgba(15,23,42,0.22);
     }
     .brand-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -303,7 +303,6 @@
       </div>
     </div>
     <div class="top-controls">
-      <button type="button" class="install-chip" style="background:#38bdf8;color:#0f172a;" onclick="clearStaleCacheAndReload()" title="Clear Cache & Load Latest v117">🔄 v117</button>
       <button type="button" class="install-chip" onclick="triggerInstallShortcut()">&#128242; App</button>
       <select id="langSelect" class="lang-select" onchange="changeLang(this.value)">
         <option value="te">&#3108;&#3142;&#3122;&#3137;&#3095;&#3137;</option>
@@ -2380,7 +2379,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         }
       } catch (e) {}
       var base = (window.location.href || "").split("?")[0];
-      window.location.href = base + "?v=117&_ts=" + Date.now();
+      window.location.href = base + "?_ts=" + Date.now();
     };
 
     function getDB() {
