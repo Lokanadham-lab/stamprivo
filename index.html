@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v114 Enterprise — Reliable Ads & Cross-Promotions Ready</title>
+  <title>Stamprivo v115 Enterprise — Ads & Cross-Promotions Active Everywhere</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2305,8 +2305,19 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         var saved = __readBannersFromAllSources();
         if (Array.isArray(saved) && saved.length > 0) {
           db.banners = saved;
-        } else if (!Array.isArray(db.banners)) {
-          db.banners = [];
+        } else if (!Array.isArray(db.banners) || db.banners.length === 0) {
+          db.banners = [
+            {
+              id: "ban-default-1",
+              title: "🔥 Cross-Promo Partner Offer: 20% OFF at Partner Store!",
+              subtitle: "Show Stamprivo Card for instant partner discount • Auto Nagar & Gajuwaka",
+              area_tag: "Auto Nagar",
+              ctaText: "Claim Offer",
+              ctaUrl: "https://wa.me/917013094056?text=Cross%20Promo%20Offer",
+              clicks: 0,
+              active: true
+            }
+          ];
         }
       } catch (e) {}
     }
@@ -7321,7 +7332,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       const menu = db.menus[shop.id] || [];
       const cats = ["ALL"].concat(Array.from(new Set(menu.map(function(m) { return m.category || "General"; }))));
       const filtered = state.menuCat === "ALL" ? menu : menu.filter(function(m) { return m.category === state.menuCat; });
-      const activeBanners = db.banners.filter(function(b) { return b.active; });
+      const activeBanners = (db.banners || []).filter(function(b) { return b && b.active !== false; });
 
       let out = `
         <div class="card">
