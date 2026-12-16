@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v108 Enterprise — Menu Unit / Quantity Form & Display Ready</title>
+  <title>Stamprivo v109 Enterprise — Refresh-Proof Menu Persistence & Unit / Quantity Ready</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2191,6 +2191,63 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       } catch (e) {}
     }
 
+    
+    const MENU_PERSIST_OVERRIDE_KEY = "stamprivo_menus_v109";
+
+    function __readMenusFromAllSources() {
+      var map = {};
+      try {
+        if (window.sessionStorage) {
+          var sRaw = window.sessionStorage.getItem(MENU_PERSIST_OVERRIDE_KEY);
+          if (sRaw) Object.assign(map, JSON.parse(sRaw));
+        }
+      } catch (e1) {}
+      try {
+        if (window.localStorage) {
+          var lRaw = window.localStorage.getItem(MENU_PERSIST_OVERRIDE_KEY);
+          if (lRaw) Object.assign(map, JSON.parse(lRaw));
+        }
+      } catch (e2) {}
+      try {
+        if (window.name && window.name.indexOf("STAMPRIVO_MENUS_V109:") !== -1) {
+          var idx = window.name.indexOf("STAMPRIVO_MENUS_V109:");
+          var part = window.name.slice(idx + 21).split("||")[0];
+          if (part) Object.assign(map, JSON.parse(part));
+        }
+      } catch (e3) {}
+      return map;
+    }
+
+    function saveMenusOverride(db) {
+      try {
+        if (!db || !db.menus || typeof db.menus !== "object") return;
+        var serialized = JSON.stringify(db.menus);
+        try { if (window.localStorage) window.localStorage.setItem(MENU_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {}
+        try { if (window.sessionStorage) window.sessionStorage.setItem(MENU_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
+        try {
+          if (serialized.length < 180000) {
+            var cleanWin = String(window.name || "").replace(/STAMPRIVO_MENUS_V109:[^|]*(\|\|)?/g, "");
+            window.name = cleanWin + "STAMPRIVO_MENUS_V109:" + serialized + "||";
+          }
+        } catch (e3) {}
+      } catch (e) {}
+    }
+
+    function applyMenusOverride(db) {
+      try {
+        if (!db) return;
+        db.menus = db.menus || {};
+        var savedMap = __readMenusFromAllSources();
+        if (!savedMap || typeof savedMap !== "object") return;
+        Object.keys(savedMap).forEach(function(shopKey) {
+          var arr = savedMap[shopKey];
+          if (Array.isArray(arr) && arr.length > 0) {
+            db.menus[shopKey] = arr;
+          }
+        });
+      } catch (e) {}
+    }
+
     function applyShopUpiOverrides(db) {
       try {
         if (!db || !Array.isArray(db.shops)) return;
@@ -2234,11 +2291,15 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       db.qrStandOrders = db.qrStandOrders || [];
       db.stampLogs = db.stampLogs || [];
       applyShopUpiOverrides(db);
+      applyMenusOverride(db);
       return db;
     }
 
     function saveDB(db) {
       window.__STAMPRIVO_CLOUD_DB__ = db;
+      try {
+        saveMenusOverride(db);
+      } catch (e0) {}
       try {
         localStorage.setItem(LIVE_PERSIST_KEY, JSON.stringify(db));
       } catch (e) {}
@@ -6733,6 +6794,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       }
       const shop = db.shops.find(function(s) { return s.id === state.activeShopId; }) || db.shops[0];
       db.menus = db.menus || {};
+      applyMenusOverride(db);
       if (!Array.isArray(db.menus["shop-1"]) || db.menus["shop-1"].length === 0) {
         db.menus["shop-1"] = DEMO_SHOP1_MENU.slice(0);
         saveDB(db);
