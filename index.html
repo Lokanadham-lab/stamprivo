@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v109 Enterprise — Refresh-Proof Menu Persistence & Unit / Quantity Ready</title>
+  <title>Stamprivo v110 Enterprise — Smooth Menu Image Upload, Edit Menu & Unit / Quantity</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4793,6 +4793,160 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       notify("🍽️ మెనూ ఐటమ్ (Category + Photo + Description) యాడ్ అయింది!");
     }
 
+    
+    window.__STAMPRIVO_EDIT_MENU_ID__ = null;
+
+    window.openEditMenuItemModal = function(shopId, itemId) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var sid = shopId || (window.state && window.state.activeShopId) || "shop-1";
+        var list = (db && db.menus && Array.isArray(db.menus[sid])) ? db.menus[sid] : [];
+        var item = list.find(function(m) { return m && m.id === itemId; });
+        if (!item) return;
+
+        window.__STAMPRIVO_EDIT_MENU_ID__ = item.id;
+        var root = document.getElementById("stamprivo-edit-menu-modal-root");
+        if (!root) {
+          root = document.createElement("div");
+          root.id = "stamprivo-edit-menu-modal-root";
+          document.body.appendChild(root);
+        }
+
+        root.innerHTML = `
+          <div style="position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:9999; display:flex; align-items:center; justify-content:center; padding:12px; overflow-y:auto;">
+            <div style="background:#fffbeb; border:2.5px solid #f59e0b; border-radius:16px; width:100%; max-width:480px; max-height:90vh; overflow-y:auto; padding:16px; box-shadow:0 20px 45px rgba(0,0,0,0.35);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                <h3 style="margin:0; color:#92400e;">✏️ Edit Menu Item</h3>
+                <button type="button" class="btn-sm btn-outline" onclick="closeEditMenuItemModal()">✕ Close</button>
+              </div>
+
+              <label for="editMenuNameInp">Item Name</label>
+              <input id="editMenuNameInp" type="text" style="background:#fff; color:#0f172a; border:1.5px solid #d97706;" />
+
+              <div class="row">
+                <div>
+                  <label for="editMenuPriceInp">Price (₹)</label>
+                  <input id="editMenuPriceInp" type="number" min="1" style="background:#fff; color:#0f172a; border:1.5px solid #d97706;" />
+                </div>
+                <div>
+                  <label for="editMenuUnitInp">Unit / Quantity</label>
+                  <select id="editMenuUnitInp" style="background:#fff; color:#0f172a; border:1.5px solid #d97706;">
+                    <option value="">Default (Item)</option>
+                    <option value="per kg">per kg (కిలోకు)</option>
+                    <option value="500 g">500 g (అర కిలో)</option>
+                    <option value="250 g">250 g (పావు కిలో)</option>
+                    <option value="pcs">pcs / పీసెస్</option>
+                    <option value="plate">plate (ప్లేట్)</option>
+                    <option value="pack">pack (ప్యాక్)</option>
+                    <option value="litre">litre (లీటర్)</option>
+                    <option value="box">box (బాక్స్)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label for="editMenuCatInp">Category</label>
+              <input id="editMenuCatInp" type="text" style="background:#fff; color:#0f172a; border:1.5px solid #d97706;" />
+
+              <label for="editMenuDescInp">Short Description</label>
+              <input id="editMenuDescInp" type="text" style="background:#fff; color:#0f172a; border:1.5px solid #d97706;" />
+
+              <label>Upload New Photo (Optional)</label>
+              <input id="editMenuPhotoFile" type="file" accept="image/*" onchange="handleEditMenuPhotoFile(this)" style="padding:6px; background:#fff;" />
+
+              <label for="editMenuPhotoUrlInp">Photo URL / Data</label>
+              <input id="editMenuPhotoUrlInp" type="text" style="background:#fff; color:#0f172a; border:1.5px solid #d97706;" />
+
+              <div class="row" style="margin-top:8px;">
+                <button type="button" class="btn btn-success" onclick="saveEditedMenuItem('${esc(sid)}', '${esc(item.id)}')">💾 Save Changes</button>
+                <button type="button" class="btn btn-outline" onclick="closeEditMenuItemModal()">✕ Cancel</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        var nEl = document.getElementById("editMenuNameInp");
+        var pEl = document.getElementById("editMenuPriceInp");
+        var uEl = document.getElementById("editMenuUnitInp");
+        var cEl = document.getElementById("editMenuCatInp");
+        var dEl = document.getElementById("editMenuDescInp");
+        var puEl = document.getElementById("editMenuPhotoUrlInp");
+
+        if (nEl) nEl.value = item.name || "";
+        if (pEl) pEl.value = item.price || "";
+        if (uEl) uEl.value = item.unit_label || "";
+        if (cEl) cEl.value = item.category || "General";
+        if (dEl) dEl.value = item.desc || item.description || "";
+        if (puEl) puEl.value = item.photo_url || item.photoUrl || "";
+      } catch (e) {}
+    };
+
+    window.closeEditMenuItemModal = function() {
+      try {
+        window.__STAMPRIVO_EDIT_MENU_ID__ = null;
+        var root = document.getElementById("stamprivo-edit-menu-modal-root");
+        if (root) root.innerHTML = "";
+      } catch (e) {}
+    };
+
+    window.handleEditMenuPhotoFile = function(inputEl) {
+      var file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      if (String(file.type || "").indexOf("image/") !== 0) {
+        if (typeof notify === "function") notify("⚠️ దయచేసి Image (JPG/PNG/WEBP) ఫైల్ ఎంచుకోండి.");
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function() {
+        var raw = String(reader.result || "");
+        var fn = (typeof compressImageDataUrl === "function") ? compressImageDataUrl(raw, 420, 0.72) : Promise.resolve(raw);
+        fn.then(function(comp) {
+          var puEl = document.getElementById("editMenuPhotoUrlInp");
+          if (puEl) puEl.value = comp;
+          var prevBadge = document.getElementById("editMenuPhotoStatus");
+          if (prevBadge) prevBadge.textContent = "📸 New Photo Attached";
+        });
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.saveEditedMenuItem = function(shopId, itemId) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var sid = shopId || (window.state && window.state.activeShopId) || "shop-1";
+        db.menus = db.menus || {};
+        var list = Array.isArray(db.menus[sid]) ? db.menus[sid] : [];
+        var idx = list.findIndex(function(m) { return m && m.id === itemId; });
+        if (idx === -1) return;
+
+        var g = function(id) { var el = document.getElementById(id); return el ? el.value : ""; };
+        var nName = String(g("editMenuNameInp") || "").trim();
+        var nPrice = Number(g("editMenuPriceInp") || 0);
+        var nUnit = String(g("editMenuUnitInp") || "").trim();
+        var nCat = String(g("editMenuCatInp") || "General").trim();
+        var nDesc = String(g("editMenuDescInp") || "").trim();
+        var nPhoto = String(g("editMenuPhotoUrlInp") || "").trim();
+
+        if (!nName || !isFinite(nPrice) || nPrice <= 0) {
+          if (typeof notify === "function") notify("⚠️ దయచేసి సరైన Item Name మరియు Price (₹) ఎంటర్ చేయండి.");
+          return;
+        }
+
+        list[idx] = Object.assign({}, list[idx], {
+          name: nName,
+          price: nPrice,
+          unit_label: nUnit,
+          category: nCat,
+          desc: nDesc,
+          photo_url: nPhoto || list[idx].photo_url || ""
+        });
+        db.menus[sid] = list;
+        if (typeof saveDB === "function") saveDB(db);
+        if (typeof syncUpsert === "function") syncUpsert("menus", list[idx]);
+        window.closeEditMenuItemModal();
+        if (typeof notify === "function") notify("✅ Menu Item '" + nName + "' అప్‌డేట్ అయింది!");
+      } catch (e) {}
+    };
+
     function removeMenuItem(id) {
       const db = getDB();
       db.menus[state.activeShopId] = (db.menus[state.activeShopId] || []).filter(function(m) { return m.id !== id; });
@@ -5989,7 +6143,12 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       reader.onload = function() {
         state.draftMenuPhotoData = String(reader.result || "");
         state.draftMenuPhotoName = file.name || "menu_item.jpg";
-        notify("📸 Menu Photo Ready: " + state.draftMenuPhotoName);
+        if (state && state.counterRole) state.view = "counter";
+        var statusEl = document.getElementById("draftMenuPhotoStatus");
+        if (statusEl) {
+          statusEl.textContent = "✅ Photo Selected: " + state.draftMenuPhotoName;
+          statusEl.style.display = "block";
+        }
       };
       reader.readAsDataURL(file);
     }
