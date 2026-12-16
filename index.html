@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo v116 Enterprise — Cross-Promo Image/Video Upload & Save Fix</title>
+  <title>Stamprivo v117 Enterprise — Clean UI, Hardened Security, Media & Deploy Ready</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -303,6 +303,7 @@
       </div>
     </div>
     <div class="top-controls">
+      <button type="button" class="install-chip" style="background:#38bdf8;color:#0f172a;" onclick="clearStaleCacheAndReload()" title="Clear Cache & Load Latest v117">🔄 v117</button>
       <button type="button" class="install-chip" onclick="triggerInstallShortcut()">&#128242; App</button>
       <select id="langSelect" class="lang-select" onchange="changeLang(this.value)">
         <option value="te">&#3108;&#3142;&#3122;&#3137;&#3095;&#3137;</option>
@@ -2355,6 +2356,32 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     }
 
 
+
+    
+    // --- STAMPRIVO v117 SECURITY HARDENING & CACHE-BUSTING ---
+    window.STAMPRIVO_APP_VERSION = "v117";
+
+    window.isDefaultWeakPin = function(pinVal) {
+      var p = String(pinVal || "").trim();
+      return p === "1234" || p === "2222" || p === "1111" || p === "0000" || p === "lds2026" || p === "9999";
+    };
+
+    window.clearStaleCacheAndReload = function() {
+      try {
+        if ("caches" in window) {
+          caches.keys().then(function(keys) {
+            keys.forEach(function(k) { caches.delete(k); });
+          });
+        }
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(regs) {
+            regs.forEach(function(r) { r.unregister(); });
+          });
+        }
+      } catch (e) {}
+      var base = (window.location.href || "").split("?")[0];
+      window.location.href = base + "?v=117&_ts=" + Date.now();
+    };
 
     function getDB() {
       if (!window.__STAMPRIVO_CLOUD_DB__ || !Array.isArray(window.__STAMPRIVO_CLOUD_DB__.shops)) {
@@ -6891,104 +6918,11 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           appEl.appendChild(ownerTxCard);
         }
 
-                // 1) Customer Panel: Quick How-to-Earn Guide + Recent Claim Status
-        if (state.view === "customer") {
-          var myClaims = ((db && Array.isArray(db.billClaims)) ? db.billClaims : []).filter(function(cl) {
-            if (!cl || cl.shop_id !== shop.id) return false;
-            if (state.customerPhone && cleanPhone(cl.cust_phone) === state.customerPhone) return true;
-            return false;
-          }).slice(0, 2);
-
-          var custGuideCard = document.createElement("div");
-          custGuideCard.id = "v80-cust-guide-card";
-          custGuideCard.className = "card";
-          custGuideCard.style.background = "#f8fafc";
-          custGuideCard.innerHTML = `
-            <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:4px;">💡 How Your Stamp Card Works</div>
-            <div class="muted" style="line-height:1.45;">
-              1. ప్రతి <strong>₹${esc(shop.bill_step || 100)}</strong> కొనుగోలుకు స్టాంప్ పొందండి (కౌంటర్ వద్ద బిల్లు వెరిఫికేషన్ తర్వాత జమ అవుతుంది).<br/>
-              2. <strong>${esc(shop.max_stamps || 8)}</strong> స్టాంపులు పూర్తయ్యాక కౌంటర్‌లో Reward Code చూపించి రిడీమ్ చేసుకోండి.
-            </div>
-            ${myClaims.length ? `<div style="margin-top:6px; border-top:1px dashed #cbd5e1; padding-top:6px;">
-              ${myClaims.map(function(mc) {
-                return `<div style="font-size:11px;">🧾 Claim ₹${esc(mc.bill_amount)} (+${esc(mc.est_stamps)} Stamps) — <span class="badge ${mc.status === "APPROVED" ? "badge-green" : "badge-gold"}">${esc(mc.status)}</span></div>`;
-              }).join("")}
-            </div>` : ""}
-          `;
-          appEl.appendChild(custGuideCard);
-        }
-
-        // 2) Owner / POS Panel: Cashier Filter on Audit Log + Cashier Correction Request Helper
-        if (state.view === "counter" && state.counterRole) {
-          var logs = (db.stampLogs || []).filter(function(l) { return l.shop_id === shop.id; });
-          var opFilter = state.posAuditCashierFilter || "ALL";
-          var filteredLogs = opFilter === "ALL" ? logs : logs.filter(function(l) {
-            return String(l.cashier_id || l.role || "COUNTER") === opFilter;
-          });
-          var regCashiers = (typeof window.ensureShopCashierRegistry === "function") ? window.ensureShopCashierRegistry(shop) : [];
-          var opEntries = [{ id: "ALL", label: "All Operators" }, { id: "OWNER", label: "OWNER (Shop Owner)" }];
-          var seenOpIds = { "ALL": true, "OWNER": true };
-          regCashiers.forEach(function(rc) {
-            if (rc && rc.id && !seenOpIds[rc.id]) {
-              seenOpIds[rc.id] = true;
-              opEntries.push({ id: rc.id, label: rc.id + (rc.name ? (" — " + rc.name) : "") });
-            }
-          });
-          logs.forEach(function(l) {
-            var oid = String((l && (l.cashier_id || l.role)) || "").trim();
-            if (oid && !seenOpIds[oid]) {
-              seenOpIds[oid] = true;
-              opEntries.push({ id: oid, label: oid + (l.cashier_name ? (" — " + l.cashier_name) : "") });
-            }
-          });
-          var posExtraCard = document.createElement("div");
-          posExtraCard.id = "v80-pos-extra-card";
-          posExtraCard.className = "card";
-          posExtraCard.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-              <strong style="font-size:12.5px;">📋 Cashier-Wise Audit Filter (${filteredLogs.length})</strong>
-              <select style="width:auto; min-width:140px; margin-bottom:0; padding:5px 8px; font-size:11.5px;" onchange="state.posAuditCashierFilter=this.value;renderApp();">
-                ${opEntries.map(function(oe) {
-                  return `<option value="${esc(oe.id)}" ${opFilter===oe.id?"selected":""}>${esc(oe.label)}</option>`;
-                }).join("")}
-              </select>
-            </div>
-            ${filteredLogs.length ? filteredLogs.slice(0, 6).map(function(fl) {
-              return `<div style="font-size:11px; color:#334155; padding:4px 0; border-bottom:1px dashed #e2e8f0;">
-                <strong>${esc(fl.time_str || "")}</strong> &bull; <span class="badge badge-blue">${esc(fl.cashier_id || fl.role || "COUNTER")}</span> &bull; ${esc(fl.cust_name || "")} (${esc(fl.cust_phone || "")}) &bull; <strong>${Number(fl.delta || 0) > 0 ? ("+" + fl.delta) : fl.delta}</strong> ${fl.bill ? ("• ₹" + fl.bill) : ""} ${fl.bill_no ? ("• Bill#" + esc(fl.bill_no)) : ""}
-              </div>`;
-            }).join("") : `<div class="muted">ఈ ఫిల్టర్‌కు లాగ్ ఎంట్రీలు లేవు.</div>`}
-            ${state.counterRole === "CASHIER" ? `<div style="margin-top:8px;">
-              <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="(function(){ var fc = (db.customers||[]).find(function(x){return x.id===state.counterFoundId;}); requestStampCorrectionWhatsApp('${esc(shop.id)}', fc?fc.name:'', fc?fc.phone:'', 'Cashier requested Owner review'); })()">🔧 Request Owner Stamp Adjustment (WA)</button>
-            </div>` : ""}
-          `;
-          appEl.appendChild(posExtraCard);
-        }
-
-        // 3) Admin / COM Panel: Trial vs Paid Breakdown + Backup Reminder
-        if (state.view === "admin" && state.adminRole) {
-          var trialShops = (db.shops || []).filter(function(s) {
-            return String(s.plan || "").toLowerCase().indexOf("trial") !== -1 || Number(s.fee_amount || 0) === 0;
-          }).length;
-          var paidShops = (db.shops || []).length - trialShops;
-          var admExtraCard = document.createElement("div");
-          admExtraCard.id = "v80-adm-extra-card";
-          admExtraCard.className = "card";
-          admExtraCard.style.background = "#fffbeb";
-          admExtraCard.style.borderColor = "#f59e0b";
-          admExtraCard.innerHTML = `
-            <div style="font-size:12.5px; font-weight:800; color:#92400e;">📊 Pilot Trial vs Active/Paid Overview</div>
-            <div class="muted" style="color:#78350f; margin-top:4px;">
-              Trial / Zero-Fee Stores: <strong>${trialShops}</strong> &bull; Paid / Plan Stores: <strong>${paidShops}</strong> &bull; Total Shops: <strong>${(db.shops || []).length}</strong>.<br/>
-              💡 ఫీల్డ్ డేటా పెరిగినప్పుడు <strong>JSON Backup</strong> తీసుకోవడం మర్చిపోవద్దు.
-            </div>
-          `;
-          appEl.appendChild(admExtraCard);
-        }
+                        // Consolidated clean status bar without redundant stacked cards
       } catch (e) {}
     };
 
-        // --- STAMPRIVO v102 PAYMENT TRANSACTION HISTORY (CUSTOMER & OWNER/CASHIER) ---
+// --- STAMPRIVO v102 PAYMENT TRANSACTION HISTORY (CUSTOMER & OWNER/CASHIER) ---
     window.recordPaymentTransaction = function(db, shop, entry) {
       try {
         if (!db) db = getDB();
@@ -7788,6 +7722,11 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
 
           ${renderShopProfileAndUpiEditor(shop, true)}
           ${window.renderShiftStartSnapshotBanner(db, shop)}
+        ${(state.counterRole === "OWNER" && (window.isDefaultWeakPin(shop.owner_pin) || window.isDefaultWeakPin(shop.cashier_pin))) ? `
+          <div style="margin-top:8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:10px; padding:8px 10px; font-size:11.5px; color:#991b1b;">
+            ⚠️ <strong>Security Alert:</strong> ఈ షాపులో ఇంకా డిఫాల్ట్ PIN (<code>${esc(shop.owner_pin)}</code> / <code>${esc(shop.cashier_pin)}</code>) వాడుతున్నారు. కింద <strong>Owner &amp; Cashier PIN Settings</strong> లో మీ ప్రత్యేక PIN మార్చుకోండి!
+          </div>
+        ` : ""}
           <div class="quick-start-guide" style="margin-top:10px;">
             <div style="font-size:12px; font-weight:800; color:#1e3a8a; margin-bottom:3px;">⚡ 30-సెకన్ల కౌంటర్ స్టార్ట్ గైడ్</div>
             <div class="muted" style="color:#1e40af;">1. కస్టమర్ ఫోన్/QR తో స్టాంపు వేయండి &bull; 2. కింద మెనూ ఐటమ్ + ఫోటో/వివరణ యాడ్ చేయండి &bull; 3. ఆఫర్/పిన్ సెట్టింగ్స్ అవసరం మేరకు మార్చండి.</div>
