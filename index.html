@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — 25MB+ Upload Size Support (Above 3000 KB)</title>
+  <title>Stamprivo — Persistent Storage Across Refresh Fix</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2131,11 +2131,40 @@
     function applyShopUpiOverrides(db) {
       // Unified: no legacy cookie/window.name override merge needed
     }
+    const MENUS_PERSIST_KEY = "stamprivo_persisted_menus_v1";
+    const SHOPS_PERSIST_KEY = "stamprivo_persisted_shops_v1";
+
     function saveMenusOverride(db) {
-      // Unified: menus are saved directly inside LIVE_PERSIST_KEY via saveDB()
+      try {
+        if (!db || !db.menus || typeof db.menus !== "object") return;
+        window.__STAMPRIVO_MEM_MENUS__ = JSON.parse(JSON.stringify(db.menus));
+        localStorage.setItem(MENUS_PERSIST_KEY, JSON.stringify(db.menus));
+      } catch (e) {}
     }
+
     function applyMenusOverride(db) {
-      if (db && !db.menus) db.menus = {};
+      try {
+        if (!db) return;
+        db.menus = db.menus && typeof db.menus === "object" ? db.menus : {};
+        var rawM = localStorage.getItem(MENUS_PERSIST_KEY);
+        if (rawM) {
+          var parsedM = JSON.parse(rawM);
+          if (parsedM && typeof parsedM === "object") {
+            Object.keys(parsedM).forEach(function(sid) {
+              if (Array.isArray(parsedM[sid]) && parsedM[sid].length > 0) {
+                db.menus[sid] = parsedM[sid];
+              }
+            });
+          }
+        }
+        if (window.__STAMPRIVO_MEM_MENUS__ && typeof window.__STAMPRIVO_MEM_MENUS__ === "object") {
+          Object.keys(window.__STAMPRIVO_MEM_MENUS__).forEach(function(sid) {
+            if (Array.isArray(window.__STAMPRIVO_MEM_MENUS__[sid]) && window.__STAMPRIVO_MEM_MENUS__[sid].length > 0) {
+              db.menus[sid] = window.__STAMPRIVO_MEM_MENUS__[sid];
+            }
+          });
+        }
+      } catch (e) {}
     }
     function saveBannersOverride(db) {
       if (db && Array.isArray(db.banners)) {
@@ -2246,6 +2275,15 @@
         window.__STAMPRIVO_CLOUD_DB__ = createDefaultCloudDB();
       }
       const db = window.__STAMPRIVO_CLOUD_DB__; if (Array.isArray(db.shops)) db.shops.forEach(function(s){ if(s){ delete s.auto_archived; delete s.last_auto_settle_slot; } });
+      try {
+        var rawShops = localStorage.getItem(SHOPS_PERSIST_KEY);
+        if (rawShops) {
+          var parsedShops = JSON.parse(rawShops);
+          if (Array.isArray(parsedShops) && parsedShops.length > 0) {
+            db.shops = parsedShops;
+          }
+        }
+      } catch (eS) {}
       ensureKiranaShopPresent(db);
       db.offlineQueue = [];
       db.qrStandOrders = db.qrStandOrders || [];
@@ -2288,6 +2326,15 @@
 
     function saveDB(db) {
       window.__STAMPRIVO_CLOUD_DB__ = db;
+      try {
+        if (db && db.menus) {
+          window.__STAMPRIVO_MEM_MENUS__ = JSON.parse(JSON.stringify(db.menus));
+          localStorage.setItem(MENUS_PERSIST_KEY, JSON.stringify(db.menus));
+        }
+        if (db && Array.isArray(db.shops)) {
+          localStorage.setItem(SHOPS_PERSIST_KEY, JSON.stringify(db.shops));
+        }
+      } catch (eM) {}
       try {
         localStorage.setItem(LIVE_PERSIST_KEY, JSON.stringify(db));
       } catch (e) {
@@ -2492,6 +2539,8 @@
           const rCusts = res[1];
           const rSnapArr = Array.isArray(res[2]) ? res[2] : null;
           const rBans = null;
+          const db = getDB();
+          let changed = false;
           if (rSnapArr && rSnapArr[0] && rSnapArr[0].payload_json) {
             try {
               var snapObj = JSON.parse(rSnapArr[0].payload_json);
@@ -2515,8 +2564,6 @@
               }
             } catch (eSnap) {}
           }
-          const db = getDB();
-          let changed = false;
           if (Array.isArray(rShops) && rShops.length > 0) {
             const existingMap = {};
             const existingByQr = {};
