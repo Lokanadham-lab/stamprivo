@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Clean, Accurate Sync & Local QR</title>
+  <title>Stamprivo — Supabase Schema Matched & Clean Sync</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2246,13 +2246,12 @@
       pill.className = "badge " + cls;
     }
 
-    const CLOUD_SYNC_TABLES = { shops: true, customers: true, banners: true, menus: true, stamp_logs: true, bill_claims: true, qr_stand_orders: true };
+    const CLOUD_SYNC_TABLES = { shops: true, customers: true, feedbacks: true };
 
     function sanitizePayloadForCloud(table, rowObj) {
       if (!rowObj || typeof rowObj !== "object") return rowObj;
       if (table === "shops") {
-        // Pack extended shop settings (upi_id, daily_notice, google_review_url, etc.) safely inside tagline/milestone if needed while keeping exact columns
-        const extraTag = [
+        var extraTag = [
           rowObj.tagline || "",
           rowObj.upi_id ? ("|UPI:" + rowObj.upi_id) : "",
           rowObj.business_upi_id ? ("|BIZUPI:" + rowObj.business_upi_id) : "",
@@ -2265,94 +2264,52 @@
           rowObj.google_review_url ? ("|GREV:" + rowObj.google_review_url) : ""
         ].filter(Boolean).join("");
         return {
-          id: rowObj.id,
-          qr_code: rowObj.qr_code || "",
-          slug: rowObj.slug || "",
-          name: rowObj.name || "",
-          category: rowObj.category || "Retail",
+          id: String(rowObj.id || ""),
+          qr_code: String(rowObj.qr_code || ""),
+          slug: String(rowObj.slug || ""),
+          name: String(rowObj.name || "Store"),
+          category: String(rowObj.category || "Retail"),
           tagline: extraTag.slice(0, 500),
-          milestone_text: rowObj.milestone_text || "",
+          milestone_text: String(rowObj.milestone_text || ""),
           max_stamps: Number(rowObj.max_stamps || 8),
           bill_step: Number(rowObj.bill_step || 100),
+          validity_days: Number(rowObj.reward_valid_days || rowObj.validity_days || 90),
+          daily_limit: Number(rowObj.daily_stamp_cap || rowObj.daily_limit || 15),
           happy_hour: Boolean(rowObj.happy_hour),
           owner_pin: String(rowObj.owner_pin || "1234"),
           cashier_pin: String(rowObj.cashier_pin || "2222"),
-          whatsapp: String(rowObj.whatsapp || ""),
-          state: rowObj.state || "Andhra Pradesh",
-          district: rowObj.district || "",
-          mandal: rowObj.mandal || "",
-          panchayat: rowObj.panchayat || "",
-          village_area: rowObj.village_area || "",
-          onboarded_by: rowObj.onboarded_by || "EXEC-101",
-          plan: rowObj.plan || "Monthly ₹199",
-          fee_amount: Number(rowObj.fee_amount || 0),
+          google_review_url: String(rowObj.google_review_url || ""),
+          whatsapp_number: String(rowObj.whatsapp_number || rowObj.whatsapp || ""),
+          state: String(rowObj.state || "Andhra Pradesh"),
+          city: String(rowObj.city || rowObj.district || ""),
+          area_zone: String(rowObj.area_zone || rowObj.village_area || ""),
+          onboarded_by: String(rowObj.onboarded_by || "EXEC-101"),
+          status: rowObj.active === false ? "DEACTIVE" : "ACTIVE",
+          valid_until: String(rowObj.valid_until || ""),
           active: rowObj.active !== false
         };
       }
       if (table === "customers") {
         return {
-          id: rowObj.id,
-          shop_id: rowObj.shop_id,
-          name: rowObj.name || "",
+          id: String(rowObj.id || ""),
+          shop_id: rowObj.shop_id ? String(rowObj.shop_id) : null,
+          name: String(rowObj.name || "Customer"),
           phone: String(rowObj.phone || ""),
           stamps: Number(rowObj.stamps || 0),
           total_visits: Number(rowObj.total_visits || 0),
           rewards_won: Number(rowObj.rewards_won || 0),
-          last_bill: Number(rowObj.last_bill || 0),
-          referrals: Number(rowObj.referrals || 0)
+          birthday: String(rowObj.birthday || rowObj.bday || ""),
+          anniversary: String(rowObj.anniversary || ""),
+          referred_by: String(rowObj.referred_by || "")
         };
       }
-      if (table === "banners") {
+      if (table === "feedbacks") {
         return {
-          id: rowObj.id,
-          title: rowObj.title || "",
-          subtitle: rowObj.subtitle || "",
-          cta_text: rowObj.cta_text || rowObj.ctaText || "Open",
-          cta_url: rowObj.cta_url || rowObj.ctaUrl || "https://wa.me/917013094056",
-          clicks: Number(rowObj.clicks || 0),
-          active: rowObj.active !== false
-        };
-      }
-      if (table === "menus") {
-        return {
-          id: rowObj.id,
-          shop_id: rowObj.shop_id || state.activeShopId || "shop-1",
-          name: rowObj.name || "",
-          category: rowObj.category || "General",
-          price: Number(rowObj.price || 0),
-          tag: rowObj.tag || ""
-        };
-      }
-      if (table === "stamp_logs") {
-        return {
-          id: rowObj.id,
-          shop_id: rowObj.shop_id || "",
-          cust_phone: String(rowObj.cust_phone || ""),
-          action: rowObj.action || "STAMP",
-          delta: Number(rowObj.delta || 0),
-          bill: Number(rowObj.bill || 0)
-        };
-      }
-      if (table === "bill_claims") {
-        return {
-          id: rowObj.id,
-          shop_id: rowObj.shop_id || "",
-          cust_name: rowObj.cust_name || "",
-          cust_phone: String(rowObj.cust_phone || ""),
-          bill_amount: Number(rowObj.bill_amount || 0),
-          est_stamps: Number(rowObj.est_stamps || 1),
-          status: rowObj.status || "PENDING"
-        };
-      }
-      if (table === "qr_stand_orders") {
-        return {
-          id: rowObj.id,
-          shop_id: rowObj.shop_id || "",
-          shop_name: rowObj.shop_name || "",
-          qr_code: rowObj.qr_code || "",
-          qty: Number(rowObj.qty || 1),
-          total_amount: Number(rowObj.total_amount || 0),
-          status: rowObj.status || "ORDERED"
+          id: String(rowObj.id || ""),
+          shop_id: rowObj.shop_id ? String(rowObj.shop_id) : null,
+          customer_phone: String(rowObj.customer_phone || rowObj.phone || ""),
+          rating: Number(rowObj.rating || 5),
+          note: String(rowObj.note || rowObj.comment || "")
         };
       }
       return rowObj;
@@ -2373,6 +2330,11 @@
       const cleanTagline = rawTag.split("|UPI:")[0].split("|BIZUPI:")[0].split("|PERSUPI:")[0].split("|ACCMODE:")[0].split("|BHOLDER:")[0].split("|BACC:")[0].split("|BIFSC:")[0].split("|NOTICE:")[0].split("|GREV:")[0];
       return Object.assign({}, cs, {
         tagline: cleanTagline,
+        whatsapp: cs.whatsapp || cs.whatsapp_number || "",
+        district: cs.district || cs.city || "",
+        village_area: cs.village_area || cs.area_zone || "",
+        reward_valid_days: Number(cs.validity_days || cs.reward_valid_days || 90),
+        daily_stamp_cap: Number(cs.daily_limit || cs.daily_stamp_cap || 15),
         upi_id: cs.upi_id || (upiMatch ? upiMatch[1].trim() : ""),
         business_upi_id: cs.business_upi_id || (bizMatch ? bizMatch[1].trim() : ""),
         personal_upi_id: cs.personal_upi_id || (persMatch ? persMatch[1].trim() : ""),
@@ -2442,7 +2404,7 @@
       Promise.all([
         fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
         fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
-        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; })
+        Promise.resolve(null)
       ])
         .then(function(res) {
           const rShops = res[0];
