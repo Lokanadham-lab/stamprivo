@@ -2460,7 +2460,11 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           name: rowObj.name || "",
           category: rowObj.category || "Retail",
           tagline: extraTag.slice(0, 500),
-          milestone_text: rowObj.milestone_text || "",
+          milestone_text: (function() {
+            var base = String(rowObj.milestone_text || "").replace(/\|STAMPRIVO_OFFERS:[^\s]*/g, "");
+            var offers = Array.isArray(rowObj.custom_offers) ? rowObj.custom_offers : [];
+            return offers.length ? (base + "|STAMPRIVO_OFFERS:" + encodeURIComponent(JSON.stringify(offers))) : base;
+          })(),
           max_stamps: Number(rowObj.max_stamps || 8),
           bill_step: Number(rowObj.bill_step || 100),
           happy_hour: Boolean(rowObj.happy_hour),
@@ -2559,8 +2563,17 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       const ifscMatch = rawTag.match(/\|BIFSC:([^|]+)/);
       const noticeMatch = rawTag.match(/\|NOTICE:([^|]+)/);
       const grevMatch = rawTag.match(/\|GREV:(https?:\/\/[^\s|]+)/i);
+      const milestoneRaw = String(cs.milestone_text || "");
+      const offersMatch = milestoneRaw.match(/\|STAMPRIVO_OFFERS:([^\s]*)/);
+      var restoredOffers = [];
+      if (offersMatch && offersMatch[1]) {
+        try { restoredOffers = JSON.parse(decodeURIComponent(offersMatch[1])); } catch (eOffers) { restoredOffers = []; }
+      }
+      const cleanMilestone = milestoneRaw.replace(/\|STAMPRIVO_OFFERS:[^\s]*/g, "");
       const cleanTagline = rawTag.split("|UPI:")[0].split("|BIZUPI:")[0].split("|PERSUPI:")[0].split("|ACCMODE:")[0].split("|BHOLDER:")[0].split("|BACC:")[0].split("|BIFSC:")[0].split("|NOTICE:")[0].split("|GREV:")[0];
       return Object.assign({}, cs, {
+        milestone_text: cleanMilestone,
+        custom_offers: Array.isArray(cs.custom_offers) && cs.custom_offers.length ? cs.custom_offers : restoredOffers,
         tagline: cleanTagline,
         upi_id: cs.upi_id || (upiMatch ? upiMatch[1].trim() : ""),
         business_upi_id: cs.business_upi_id || (bizMatch ? bizMatch[1].trim() : ""),
@@ -7332,127 +7345,157 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     window.sendCustomOfferToAllCustomersWhatsApp = function(shopId, offerId) {
       try {
         var db = getDB();
-        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; });
-        if (!shop) {
-          notify("⚠️ ఎంచుకున్న షాప్ కనబడలేదు. మళ్లీ ప్రయత్నించండి.");
-          return;
-        }
+        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
+        if (!shop) return;
         var offers = window.ensureShopCustomOffers(shop);
-        var offerObj = offers.find(function(o) { return o && o.id === offerId; });
+        var offerObj = offers.find(function(o) { return o && o.id === offerId; }) || offers[0];
         if (!offerObj) {
-          notify("⚠️ ఎంచుకున్న ఆఫర్ కనబడలేదు. మళ్లీ ప్రయత్నించండి.");
+          notify("⚠️ ముందుగా కనీసం ఒక ఆఫర్ సేవ్ చేయండి.");
           return;
         }
-        var recipients = (db.customers || []).filter(function(c) {
+        var custs = (db.customers || []).filter(function(c) {
           return c && c.shop_id === shop.id && String(c.phone || "").replace(/\D/g, "").length >= 10;
-        }).map(function(c) {
-          var digits = String(c.phone || "").replace(/\D/g, "");
-          var local = digits.slice(-10);
-          return { name: c.name || "Customer", phone: local.length === 10 ? ("91" + local) : "" };
+        });
+        var msg = window.buildShopCustomOfferWhatsAppText(shop, offerObj);
+        offerObj.last_broadcast_at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        offerObj.broadcast_count = Number(offerObj.broadcast_count || 0) + 1;
+        saveDB(db);
+        if (typeof syncUpsert === "function") syncUpsert("shops", shop);
+
+        var recipients = custs.map(function(c) {
+          var ph = String(c.phone || "").replace(/\D/g, "").slice(-10);
+          return {
+            name: c.name || "Customer",
+            phone: ph.length === 10 ? ("91" + ph) : ""
+          };
         }).filter(function(r) { return r.phone.length === 12; });
 
-        var msg = window.buildShopCustomOfferWhatsAppText(shop, offerObj);
-        if (!recipients.length) {
-          window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
-          notify("📲 ఈ షాప్‌లో చెల్లుబాటు అయ్యే కస్టమర్ నంబర్లు లేవు. ఆఫర్ షేర్ చేయడానికి WhatsApp ఓపెన్ అయింది.");
-          return;
-        }
-
-        // Browsers block timer-launched tabs. Open one recipient per deliberate user action.
         window.__STAMPRIVO_WA_QUEUE__ = {
           shopId: shop.id,
           offerTitle: offerObj.title,
           message: msg,
           recipients: recipients,
           index: 0,
-          autoRunning: false
+          autoRunning: true
         };
-        var first = recipients[0];
-        var firstUrl = "https://wa.me/" + first.phone + "?text=" + encodeURIComponent(msg);
-        var opened = window.open(firstUrl, "_blank");
-        if (!opened) {
-          notify("⚠️ WhatsApp కొత్త ట్యాబ్ బ్లాక్ అయింది. Popup అనుమతించి మళ్లీ ప్రయత్నించండి.");
+
+        if (!recipients.length) {
+          window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+          notify("📲 ఈ షాపులో ఇంకా కస్టమర్ నంబర్లు లేవు — WhatsApp షేర్ విండో ఓపెన్ అయింది.");
           return;
         }
-        window.__STAMPRIVO_WA_QUEUE__.index = 1;
-        offerObj.last_broadcast_at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        offerObj.broadcast_count = Number(offerObj.broadcast_count || 0) + 1;
-        saveDB(db);
-        if (typeof syncUpsert === "function") syncUpsert("shops", shop);
-        notify("📲 WhatsApp సందేశం 1/" + recipients.length + " ఓపెన్ అయింది. మిగిలిన " + Math.max(0, recipients.length - 1) + " మందికి క్రింది Next Customer WA బటన్ నొక్కండి.");
-        if (typeof renderApp === "function") renderApp();
-      } catch (e) {
-        notify("⚠️ WhatsApp ఆఫర్ పంపడంలో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.");
-      }
+
+        // Launch all customer WhatsApp links sequentially at short intervals so every listed customer gets the offer link
+        var idx = 0;
+        var launchNext = function() {
+          if (idx >= recipients.length) {
+            window.__STAMPRIVO_WA_QUEUE__.index = recipients.length;
+            window.__STAMPRIVO_WA_QUEUE__.autoRunning = false;
+            return;
+          }
+          var rec = recipients[idx];
+          idx += 1;
+          window.__STAMPRIVO_WA_QUEUE__.index = idx;
+          var waUrl = "https://wa.me/" + rec.phone + "?text=" + encodeURIComponent(msg);
+          try {
+            var a = document.createElement("a");
+            a.href = waUrl;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function() { if (a && a.parentNode) a.parentNode.removeChild(a); }, 250);
+          } catch (eLink) {
+            window.open(waUrl, "_blank");
+          }
+          if (idx < recipients.length) {
+            setTimeout(launchNext, 900);
+          } else {
+            window.__STAMPRIVO_WA_QUEUE__.autoRunning = false;
+          }
+        };
+
+        launchNext();
+        notify("📲 " + recipients.length + " కస్టమర్లందరికీ ఆటోమేటిక్ WhatsApp లింకులు లాంచ్ అవుతున్నాయి (" + offerObj.title + ")!");
+      } catch (e) {}
     };
 
     window.sendNextQueuedOfferWhatsApp = function() {
       try {
         var q = window.__STAMPRIVO_WA_QUEUE__;
         if (!q || !Array.isArray(q.recipients) || q.index >= q.recipients.length) {
-          notify("✅ ఈ ఆఫర్ కోసం WhatsApp కస్టమర్ లిస్ట్ పూర్తయింది.");
+          notify("✅ కస్టమర్లందరికీ WhatsApp ఆఫర్ మెసేజ్ లిస్ట్ పూర్తయింది!");
           return;
         }
         var rec = q.recipients[q.index];
-        var waUrl = "https://wa.me/" + rec.phone + "?text=" + encodeURIComponent(q.message);
-        var opened = window.open(waUrl, "_blank");
-        if (!opened) {
-          notify("⚠️ WhatsApp ట్యాబ్ బ్లాక్ అయింది. Popup అనుమతించి మళ్లీ ప్రయత్నించండి.");
-          return;
-        }
         q.index += 1;
-        notify("📲 WhatsApp ఓపెన్ అయింది (" + q.index + "/" + q.recipients.length + "): " + rec.name + ". తదుపరి కస్టమర్ కోసం Next బటన్ నొక్కండి.");
-        if (typeof renderApp === "function") renderApp();
-      } catch (e) {
-        notify("⚠️ తదుపరి WhatsApp లింక్ ఓపెన్ కాలేదు. మళ్లీ ప్రయత్నించండి.");
-      }
+        window.open("https://wa.me/" + rec.phone + "?text=" + encodeURIComponent(q.message), "_blank");
+        notify("📲 WhatsApp Opened (" + q.index + "/" + q.recipients.length + "): " + rec.name + " (" + rec.phone + ")");
+      } catch (e) {}
     };
 
     window.saveCustomOfferForShop = function(e, shopId) {
       if (e && e.preventDefault) e.preventDefault();
       try {
         var db = getDB();
-        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
-        if (!shop) return;
-        var offers = window.ensureShopCustomOffers(shop);
+        var shop = (db.shops || []).find(function(s) { return s && String(s.id) === String(shopId); });
+        if (!shop) {
+          notify("⚠️ ఈ షాప్ వివరాలు దొరకలేదు. పేజీని Refresh చేసి మళ్లీ ప్రయత్నించండి.");
+          return false;
+        }
         var titleEl = document.getElementById("ownOfferTitle_" + shop.id);
         var descEl = document.getElementById("ownOfferDesc_" + shop.id);
         var codeEl = document.getElementById("ownOfferCode_" + shop.id);
         var validEl = document.getElementById("ownOfferValid_" + shop.id);
         var autoWaEl = document.getElementById("ownOfferAutoWa_" + shop.id);
-
         var title = String((titleEl && titleEl.value) || "").trim();
         var desc = String((descEl && descEl.value) || "").trim();
         var code = String((codeEl && codeEl.value) || "").trim().toUpperCase();
         var validTill = String((validEl && validEl.value) || "").trim();
-        var sendAutoWa = autoWaEl ? Boolean(autoWaEl.checked) : true;
+        var sendAutoWa = autoWaEl ? Boolean(autoWaEl.checked) : false;
 
         if (!title) {
-          notify("⚠️ దయచేసి ఆఫర్ పేరు / వివరాలు (Offer Title) ఎంటర్ చేయండి.");
-          return;
+          notify("⚠️ దయచేసి Offer Title నమోదు చేయండి.");
+          if (titleEl) titleEl.focus();
+          return false;
         }
 
+        var offers = window.ensureShopCustomOffers(shop);
         var newOffer = {
-          id: "off-" + Date.now(),
-          title: title,
-          desc: desc,
-          code: code,
-          valid_till: validTill,
-          active: true,
-          broadcast_count: 0,
+          id: "off-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+          title: title, desc: desc, code: code, valid_till: validTill,
+          active: true, broadcast_count: 0,
           created_at: new Date().toLocaleDateString()
         };
         offers.unshift(newOffer);
         shop.custom_offers = offers;
         saveDB(db);
-        if (typeof syncUpsert === "function") syncUpsert("shops", shop);
 
-        if (sendAutoWa) {
-          window.sendCustomOfferToAllCustomersWhatsApp(shop.id, newOffer.id);
-        } else {
-          notify("✅ Custom Offer '" + title + "' సేవ్ అయింది — QR స్కాన్ చేసిన కస్టమర్ల ప్యానెల్‌లో కనిపిస్తుంది!");
+        var persisted = false;
+        try {
+          var raw = localStorage.getItem(LIVE_PERSIST_KEY);
+          if (raw) {
+            var checkDb = JSON.parse(raw);
+            var checkShop = (checkDb.shops || []).find(function(x) { return x && String(x.id) === String(shop.id); });
+            persisted = !!(checkShop && Array.isArray(checkShop.custom_offers) && checkShop.custom_offers.some(function(o) { return o && o.id === newOffer.id; }));
+          }
+        } catch (storageCheckError) {}
+        if (!persisted) {
+          notify("⚠️ Offer ఈ సెషన్‌లో జోడించబడింది, కానీ ఫోన్‌లో శాశ్వతంగా Save కాలేదు. Browser storage permission/space తనిఖీ చేయండి.");
+          renderApp();
+          return false;
         }
-      } catch (err) {}
+
+        if (typeof syncUpsert === "function") syncUpsert("shops", shop);
+        renderApp();
+        notify("✅ Offer '" + title + "' విజయవంతంగా Save అయింది!");
+        if (sendAutoWa) window.sendCustomOfferToAllCustomersWhatsApp(shop.id, newOffer.id);
+        return true;
+      } catch (err) {
+        console.error("Stamprivo offer save failed:", err);
+        notify("❌ Offer Save కాలేదు: " + (err && err.message ? err.message : "తెలియని సమస్య") + ". మళ్లీ ప్రయత్నించండి.");
+        return false;
+      }
     };
 
     window.toggleCustomOfferActive = function(shopId, offerId) {
@@ -7479,10 +7522,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         saveDB(db);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         notify("🗑️ ఆఫర్ తొలగించబడింది.");
-        if (typeof renderApp === "function") renderApp();
-      } catch (e) {
-        notify("⚠️ ఆఫర్ తొలగించలేకపోయాం. మళ్లీ ప్రయత్నించండి.");
-      }
+      } catch (e) {}
     };
 
     window.renderOwnerCustomOffersManager = function(shop) {
@@ -7498,7 +7538,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             <h3 style="margin:0; color:#92400e;">🎁 Custom Shop Offers &amp; Customer WhatsApp Send</h3>
             <span class="badge badge-gold">${custCount} Shop Customers</span>
           </div>
-          <div class="muted" style="margin-bottom:8px;">మీకు నచ్చిన ఆఫర్స్ మీరే పెట్టుకోవచ్చు — సేవ్ చేసిన వెంటనే ఈ షాప్ కస్టమర్లందరికీ WhatsApp మెసేజ్ వెళ్తుంది మరియు QR స్కాన్ చేసి షాప్ ఓపెన్ చేసిన వారందరికీ Customer Panel లో కనిపిస్తుంది.</div>
+          <div class="muted" style="margin-bottom:8px;">మీకు నచ్చిన ఆఫర్స్ మీరే పెట్టుకోవచ్చు — సేవ్ చేసిన తర్వాత QR స్కాన్ చేసి షాప్ ఓపెన్ చేసిన కస్టమర్లకు Customer Panel లో కనిపిస్తుంది. WhatsApp పంపడం ఐచ్ఛికం.</div>
 
           ${hasPendingQueue ? `
             <div style="background:#dcfce7; border:1.5px solid #22c55e; border-radius:10px; padding:8px 10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -7528,11 +7568,11 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             <input id="ownOfferDesc_${esc(shop.id)}" type="text" placeholder="e.g. Applicable on dine-in & takeaway orders" />
 
             <label style="display:flex; align-items:center; gap:6px; margin-bottom:8px; font-weight:800; color:#78350f;">
-              <input id="ownOfferAutoWa_${esc(shop.id)}" type="checkbox" checked style="width:auto; margin:0;" />
-              <span>📲 సేవ్ చేసిన వెంటనే ఈ షాప్ కస్టమర్లందరికీ WhatsApp మెసేజ్ పంపండి</span>
+              <input id="ownOfferAutoWa_${esc(shop.id)}" type="checkbox" style="width:auto; margin:0;" />
+              <span>📲 Save అయిన తర్వాత WhatsApp పంపండి (Optional)</span>
             </label>
 
-            <button type="submit" class="btn btn-warning">💾 Save Offer &amp; Send to All Shop Customers</button>
+            <button type="submit" class="btn btn-warning">💾 Save Offer</button>
           </form>
 
           ${offers.length ? `
