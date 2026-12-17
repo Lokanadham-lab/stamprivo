@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Strict Per-Shop & Per-Cashier Separate Login</title>
+  <title>Stamprivo — Clean Cashier Counter & Role-Focused Panels</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -6660,7 +6660,7 @@
           offWrap.innerHTML = (typeof window.renderOwnerCustomOffersManager === "function") ? window.renderOwnerCustomOffersManager(shop) : "";
           appEl.appendChild(offWrap);
         }
-        if (state.view === "counter" && state.counterRole) {
+        if (state.view === "counter" && state.counterRole === "OWNER") {
           var shopIncomingTx = (db.paymentTransactions || []).filter(function(tx) { return tx && tx.shop_id === shop.id; });
           var txFilter = state.posTxStatusFilter || "ALL";
           var shownIncomingTx = txFilter === "ALL" ? shopIncomingTx : shopIncomingTx.filter(function(tx) { return (tx.status || "PAID") === txFilter; });
@@ -7819,30 +7819,22 @@
               <button type="button" class="btn-sm btn-outline" onclick="state.view='customer';renderApp();">👁️ Cust View</button>
               ${state.counterRole === 'OWNER' ? `<button type="button" class="btn-sm ${shop.happy_hour ? 'btn-success' : 'btn-outline'}" onclick="(function(){ const db=getDB(); const s=db.shops.find(function(x){return x.id==='${esc(shop.id)}';}); if(s){ s.happy_hour=!s.happy_hour; saveDB(db); syncUpsert('shops', s); notify(s.happy_hour ? '⚡ 2X Happy Hour ON!' : '⏸️ 2X Happy Hour OFF'); } })()">⚡ 2X ${shop.happy_hour ? 'ON' : 'OFF'}</button>` : ''}
               <button type="button" class="btn-sm btn-warning" onclick="toggleShopProfileEdit('${esc(shop.id)}')">✏️ Edit Profile &amp; UPI</button>
-              <button type="button" class="btn-sm btn-outline" onclick="state.showStandee=!state.showStandee;renderApp();">🖨️ Standee</button>
+              ${state.counterRole === 'OWNER' ? `<button type="button" class="btn-sm btn-outline" onclick="state.showStandee=!state.showStandee;renderApp();">🖨️ Standee</button>` : ''}
               <button type="button" class="btn-sm btn-outline" onclick="addShopToGoogleMapsBridge('${esc(shop.id)}')">📍 Maps List</button>
               <button type="button" class="btn-sm btn-outline" onclick="state.counterRole=null;state.lockedShopId=null;state.activeCashierId=null;state.activeCashierName=null;renderApp();">Lock</button>
             </div>
           </div>
 
-          ${renderShopProfileAndUpiEditor(shop, true)}
+          ${state.counterRole === 'OWNER' ? renderShopProfileAndUpiEditor(shop, true) : ''}
           ${window.renderShiftStartSnapshotBanner(db, shop)}
         ${(state.counterRole === "OWNER" && (window.isDefaultWeakPin(shop.owner_pin) || window.isDefaultWeakPin(shop.cashier_pin))) ? `
           <div style="margin-top:8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:10px; padding:8px 10px; font-size:11.5px; color:#991b1b;">
             ⚠️ <strong>Security Alert:</strong> ఈ షాపులో ఇంకా డిఫాల్ట్ PIN (<code>${esc(shop.owner_pin)}</code> / <code>${esc(shop.cashier_pin)}</code>) వాడుతున్నారు. కింద <strong>Owner &amp; Cashier PIN Settings</strong> లో మీ ప్రత్యేక PIN మార్చుకోండి!
           </div>
         ` : ""}
-          <div class="quick-start-guide" style="margin-top:10px;">
-            <div style="font-size:12px; font-weight:800; color:#1e3a8a; margin-bottom:3px;">⚡ 30-సెకన్ల కౌంటర్ స్టార్ట్ గైడ్</div>
-            <div class="muted" style="color:#1e40af;">1. కస్టమర్ ఫోన్/QR తో స్టాంపు వేయండి &bull; 2. కింద మెనూ ఐటమ్ + ఫోటో/వివరణ యాడ్ చేయండి &bull; 3. ఆఫర్/పిన్ సెట్టింగ్స్ అవసరం మేరకు మార్చండి.</div>
-          </div>
-          ${(function(){
-            var repCount = shopCusts.filter(function(c){ return Number(c.total_visits || 0) >= 2; }).length;
-            return `<div style="margin-top:8px; background:#f0fdf4; border:1px solid #86efac; border-radius:10px; padding:7px 10px; font-size:11.5px; font-weight:800; color:#166534;">
-              📈 Owner Value Proof: మొత్తం <strong>${shopCusts.length}</strong> కస్టమర్లలో <strong>${repCount}</strong> మంది రిపీట్ కస్టమర్లు (2+ visits) ఉన్నారు!
-            </div>`;
-          })()}
-          ${state.showStandee ? renderShopQrStandSticker(shop) : ""}
+${state.counterRole === 'OWNER' ? `<div class="quick-start-guide" style="margin-top:10px;"><div style="font-size:12px; font-weight:800; color:#1e3a8a; margin-bottom:3px;">⚡ 30-సెకన్ల కౌంటర్ స్టార్ట్ గైడ్</div><div class="muted" style="color:#1e40af;">1. కస్టమర్ ఫోన్/QR తో స్టాంపు వేయండి &bull; 2. కింద మెనూ ఐటమ్ + ఫోటో/వివరణ యాడ్ చేయండి &bull; 3. ఆఫర్/పిన్ సెట్టింగ్స్ అవసరం మేరకు మార్చండి.</div></div>` : ''}
+${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(function(c){ return Number(c.total_visits || 0) >= 2; }).length; return `<div style="margin-top:8px; background:#f0fdf4; border:1px solid #86efac; border-radius:10px; padding:7px 10px; font-size:11.5px; font-weight:800; color:#166534;">📈 Owner Value Proof: మొత్తం <strong>${shopCusts.length}</strong> కస్టమర్లలో <strong>${repCount}</strong> మంది రిపీట్ కస్టమర్లు (2+ visits) ఉన్నారు!</div>`; })() : ''}
+          ${state.counterRole === 'OWNER' && state.showStandee ? renderShopQrStandSticker(shop) : ""}
 
           ${(function() {
             var pendingClaims = ((db && Array.isArray(db.billClaims)) ? db.billClaims : []).filter(function(cl) {
@@ -8045,7 +8037,7 @@
           </div>
         </div>
 
-        <div class="card">
+        ${state.counterRole === 'OWNER' ? `<div class="card">
           <h3>📣 షాపు ఆఫర్ / స్పెషల్ ప్రమోషన్ WhatsApp బ్రాడ్‌కాస్ట్</h3>
           <div class="muted" style="margin-bottom:8px;">మీ షాపు తాజా ఆఫర్ లేదా హ్యాపీ అవర్ సమాచారాన్ని కస్టమర్ల గ్రూప్/చాట్ ద్వారా WhatsApp లో సులభంగా పంపండి.</div>
           <input id="ownPromoMsgInp" type="text" placeholder="e.g. Today Happy Hour 2X Stamps + Fresh Tiffins at ${esc(shop.name)}!" />
@@ -8221,7 +8213,7 @@
                   }).join("")}
             </div>
           `;
-        })()}
+        })()}` : ''}
 
         ${state.counterRole === "OWNER" ? `
           <div class="card">
