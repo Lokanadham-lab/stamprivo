@@ -281,20 +281,6 @@
       padding: 10px 12px;
       margin: 8px 0;
     }
-
-    /* Cloud diagnostic panel */
-    #stamprivoCloudDiag{position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.72);display:none;align-items:flex-end;justify-content:center;padding:12px}
-    #stamprivoCloudDiag .scd-card{background:#fff;color:#0f172a;width:min(100%,560px);max-height:88vh;overflow:auto;border-radius:18px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
-    #stamprivoCloudDiag .scd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-    #stamprivoCloudDiag .scd-title{font-size:17px;font-weight:900}
-    #stamprivoCloudDiag .scd-close{border:0;border-radius:9px;padding:8px 12px;background:#e2e8f0;font-weight:800}
-    #stamprivoCloudDiag .scd-status{padding:10px;border-radius:10px;background:#f1f5f9;font-weight:800;margin:8px 0}
-    #stamprivoCloudDiag .scd-label{font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase;margin-top:12px}
-    #stamprivoCloudDiag .scd-value{font-size:13px;line-height:1.45;overflow-wrap:anywhere;background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:9px;margin-top:4px;white-space:pre-wrap}
-    #stamprivoCloudDiag .scd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-    #stamprivoCloudDiag .scd-actions button{border:0;border-radius:10px;padding:11px 13px;font-weight:800;background:#1d4ed8;color:white}
-    #stamprivoCloudDiag .scd-actions button.secondary{background:#e2e8f0;color:#0f172a}
-    #cloudPill{cursor:pointer}
   </style>
 </head>
 <body>
@@ -2136,43 +2122,6 @@
     }
 
     const LIVE_PERSIST_KEY = "stamprivo_live_state_v53";
-    // Keep custom offers in a small, separate storage record so large app data
-    // or a stale cloud response cannot silently erase them on refresh.
-    const CUSTOM_OFFERS_PERSIST_KEY = "stamprivo_custom_offers_v1";
-    function readPersistedCustomOffers() {
-      try {
-        var raw = localStorage.getItem(CUSTOM_OFFERS_PERSIST_KEY);
-        var parsed = raw ? JSON.parse(raw) : {};
-        return parsed && typeof parsed === "object" ? parsed : {};
-      } catch (err) { return {}; }
-    }
-    function persistCustomOffersForShop(shop) {
-      if (!shop || !shop.id) throw new Error("Shop ID దొరకలేదు");
-      var all = readPersistedCustomOffers();
-      all[String(shop.id)] = Array.isArray(shop.custom_offers) ? shop.custom_offers : [];
-      var raw = JSON.stringify(all);
-      try {
-        localStorage.setItem(CUSTOM_OFFERS_PERSIST_KEY, raw);
-        if (localStorage.getItem(CUSTOM_OFFERS_PERSIST_KEY) !== raw) throw new Error("Storage verify failed");
-      } catch (err) {
-        throw new Error("Browser Storageలో Offer Save కాలేదు. Storage space/permission తనిఖీ చేయండి.");
-      }
-      return true;
-    }
-    function restorePersistedCustomOffers(db) {
-      if (!db || !Array.isArray(db.shops)) return;
-      var all = readPersistedCustomOffers();
-      db.shops.forEach(function(shop) {
-        if (!shop || !shop.id || !Array.isArray(all[String(shop.id)])) return;
-        var saved = all[String(shop.id)];
-        var cloud = Array.isArray(shop.custom_offers) ? shop.custom_offers : [];
-        var byId = {};
-        cloud.forEach(function(o) { if (o && o.id) byId[String(o.id)] = o; });
-        saved.forEach(function(o) { if (o && o.id) byId[String(o.id)] = Object.assign({}, byId[String(o.id)] || {}, o); });
-        shop.custom_offers = Object.keys(byId).map(function(k) { return byId[k]; }).sort(function(a,b) { return String(b.id || "").localeCompare(String(a.id || "")); });
-      });
-    }
-
 
 
 const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
@@ -2456,13 +2405,11 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       applyShopUpiOverrides(db);
       applyMenusOverride(db);
       applyBannersOverride(db);
-      restorePersistedCustomOffers(db);
       return db;
     }
 
     function saveDB(db) {
       window.__STAMPRIVO_CLOUD_DB__ = db;
-      try { restorePersistedCustomOffers(db); } catch (offerRestoreError) {}
       try {
         saveMenusOverride(db);
         saveBannersOverride(db);
@@ -2481,90 +2428,12 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       };
     }
 
-    let cloudBadgeState = "CLOUD CONNECTING";
-    let cloudErrorDetail = "";
-    let cloudDiagnostic = { status: "CLOUD CONNECTING", operation: "Startup", detail: "Cloud connection is being checked.", time: new Date().toLocaleString(), http: "Not available" };
-    function updateCloudDiagnostic(status, detail, operation) {
-      cloudDiagnostic = {
-        status: status,
-        operation: operation || cloudDiagnostic.operation || "Cloud",
-        detail: detail || (status === "CLOUD LIVE" ? "Cloud API returned a successful response." : "No additional error details received."),
-        time: new Date().toLocaleString(),
-        http: (String(detail || "").match(/HTTP\s+(\d{3})/i) || [])[1] || "Not available",
-        endpoint: SB_CONFIG.url ? SB_CONFIG.url.replace(/^https?:\/\//, "") : "Not configured"
-      };
-    }
-    function cloudDiagnosticAdvice(detail) {
-      var d = String(detail || "").toLowerCase();
-      if (d.indexOf("401") >= 0 || d.indexOf("invalid api key") >= 0 || d.indexOf("invalid jwt") >= 0 || d.indexOf("apikey") >= 0) return "API KEY / AUTH సమస్య: Supabase Project Settings → API Keys లోని సరైన publishable/anon key వాడుతున్నారో చూడండి. Secret/service_role key ను browser code లో పెట్టవద్దు.";
-      if (d.indexOf("404") >= 0 || d.indexOf("relation") >= 0 || d.indexOf("does not exist") >= 0 || d.indexOf("could not find the table") >= 0) return "TABLE సమస్య: Supabase Database లో అవసరమైన public table ఉందో, REST API schema cache refresh అయిందో చూడండి.";
-      if (d.indexOf("403") >= 0 || d.indexOf("42501") >= 0 || d.indexOf("row-level security") >= 0 || d.indexOf("permission denied") >= 0) return "PERMISSION / RLS సమస్య: సంబంధిత table కు సరైన Row Level Security policy అవసరం. Public access ను అజాగ్రత్తగా తెరవవద్దు.";
-      if (d.indexOf("400") >= 0 || d.indexOf("column") >= 0 || d.indexOf("schema cache") >= 0) return "TABLE SCHEMA సమస్య: పంపుతున్న column పేర్లు, data types మరియు table schema సరిపోతున్నాయో తనిఖీ చేయాలి.";
-      if (d.indexOf("failed to fetch") >= 0 || d.indexOf("networkerror") >= 0 || d.indexOf("abort") >= 0 || d.indexOf("timeout") >= 0) return "NETWORK సమస్య: Internet, Supabase project availability, browser network permissions తనిఖీ చేయండి.";
-      return "పై పూర్తి Error వివరాలను కాపీ చేసి పంపండి. దాని ఆధారంగా ఖచ్చితమైన కారణాన్ని గుర్తించవచ్చు.";
-    }
-    function showCloudDiagnostics() {
-      var root = document.getElementById("stamprivoCloudDiag");
-      if (!root) {
-        root = document.createElement("div"); root.id = "stamprivoCloudDiag";
-        root.innerHTML = '<div class="scd-card" role="dialog" aria-modal="true" aria-label="Cloud diagnostics"><div class="scd-head"><div class="scd-title">Stamprivo Cloud Diagnostics</div><button class="scd-close" type="button" data-scd-close>మూసివేయి ✕</button></div><div id="scdStatus" class="scd-status"></div><div class="scd-label">Operation</div><div id="scdOperation" class="scd-value"></div><div class="scd-label">Exact Error / Response</div><div id="scdError" class="scd-value"></div><div class="scd-label">HTTP Status</div><div id="scdHttp" class="scd-value"></div><div class="scd-label">Last checked</div><div id="scdTime" class="scd-value"></div><div class="scd-label">Supabase Project</div><div id="scdEndpoint" class="scd-value"></div><div class="scd-label">Possible next step</div><div id="scdAdvice" class="scd-value"></div><div class="scd-actions"><button type="button" data-scd-retry>మళ్లీ Cloud Check</button><button type="button" class="secondary" data-scd-copy>Error Report Copy</button></div></div>';
-        document.body.appendChild(root);
-        root.addEventListener("click", function(ev) {
-          if (ev.target === root || ev.target.closest("[data-scd-close]")) { root.style.display = "none"; return; }
-          if (ev.target.closest("[data-scd-retry]")) { updateCloudDiagnostic("CLOUD CONNECTING", "Checking Cloud connection...", "Manual diagnostic pull"); renderCloudDiagnostics(); syncPullCloud(); }
-          if (ev.target.closest("[data-scd-copy]")) {
-            var report = ["Stamprivo Cloud Diagnostic Report", "Status: " + cloudDiagnostic.status, "Operation: " + cloudDiagnostic.operation, "Error: " + cloudDiagnostic.detail, "HTTP: " + cloudDiagnostic.http, "Time: " + cloudDiagnostic.time, "Project: " + cloudDiagnostic.endpoint, "Advice: " + cloudDiagnosticAdvice(cloudDiagnostic.detail)].join("\n");
-            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(function(){ alert("Cloud Error Report copied."); }).catch(function(){ window.prompt("Copy Cloud Error Report:", report); });
-            else window.prompt("Copy Cloud Error Report:", report);
-          }
-        });
-      }
-      renderCloudDiagnostics(); root.style.display = "flex";
-    }
-    function renderCloudDiagnostics() {
-      var put = function(id, value) { var el = document.getElementById(id); if (el) el.textContent = value || "Not available"; };
-      put("scdStatus", cloudDiagnostic.status); put("scdOperation", cloudDiagnostic.operation); put("scdError", cloudDiagnostic.detail); put("scdHttp", cloudDiagnostic.http); put("scdTime", cloudDiagnostic.time); put("scdEndpoint", cloudDiagnostic.endpoint); put("scdAdvice", cloudDiagnosticAdvice(cloudDiagnostic.detail));
-    }
-    document.addEventListener("click", function(ev) { if (ev.target && (ev.target.id === "cloudPill" || ev.target.closest && ev.target.closest("#cloudPill"))) showCloudDiagnostics(); });
-    function setCloudBadge(text, cls, detail) {
-      cloudBadgeState = text;
-      if (detail) cloudErrorDetail = String(detail).slice(0, 1000);
-      else if (text === "CLOUD LIVE") cloudErrorDetail = "";
-      updateCloudDiagnostic(text, detail || (text === "CLOUD LIVE" ? "Cloud API request succeeded." : cloudErrorDetail || "No detailed response available."), cloudDiagnostic.operation || "Cloud status");
+    function setCloudBadge(text, cls) {
       const pill = document.getElementById("cloudPill");
       if (!pill) return;
       pill.textContent = text;
       pill.className = "badge " + cls;
-      pill.setAttribute("title", "Cloud status: " + text + (cloudErrorDetail ? " | " + cloudErrorDetail : ""));
-      pill.setAttribute("aria-label", "Cloud status: " + text + (cloudErrorDetail ? ". Error: " + cloudErrorDetail : ""));
-      pill.setAttribute("aria-live", "polite");
     }
-    async function cloudReadError(response, operation) {
-      let body = "";
-      try { body = await response.text(); } catch (e) {}
-      let message = operation + " failed (HTTP " + response.status + ")";
-      if (body) {
-        try {
-          const parsed = JSON.parse(body);
-          message += ": " + (parsed.message || parsed.error_description || parsed.error || parsed.details || body);
-          if (parsed.hint) message += " | Hint: " + parsed.hint;
-          if (parsed.code) message += " | Code: " + parsed.code;
-        } catch (e) { message += ": " + body.slice(0, 300); }
-      }
-      return new Error(message);
-    }
-
-    function setCloudOfflineStatus() {
-      cloudDiagnostic.operation = "Network status";
-      setCloudBadge("OFFLINE", "badge-red", "Device reports that it is offline.");
-    }
-    window.showCloudDiagnostics = showCloudDiagnostics;
-
-    window.addEventListener("offline", setCloudOfflineStatus);
-    window.addEventListener("online", function() {
-      setCloudBadge("CLOUD CONNECTING", "badge-gold");
-      if (typeof syncPullCloud === "function") syncPullCloud();
-    });
 
     const CLOUD_SYNC_TABLES = { shops: true, customers: true, banners: true, menus: true, stamp_logs: true, bill_claims: true, qr_stand_orders: true };
 
@@ -2591,11 +2460,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           name: rowObj.name || "",
           category: rowObj.category || "Retail",
           tagline: extraTag.slice(0, 500),
-          milestone_text: (function() {
-            var base = String(rowObj.milestone_text || "").replace(/\|STAMPRIVO_OFFERS:[^\s]*/g, "");
-            var offers = Array.isArray(rowObj.custom_offers) ? rowObj.custom_offers : [];
-            return offers.length ? (base + "|STAMPRIVO_OFFERS:" + encodeURIComponent(JSON.stringify(offers))) : base;
-          })(),
+          milestone_text: rowObj.milestone_text || "",
           max_stamps: Number(rowObj.max_stamps || 8),
           bill_step: Number(rowObj.bill_step || 100),
           happy_hour: Boolean(rowObj.happy_hour),
@@ -2694,17 +2559,8 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       const ifscMatch = rawTag.match(/\|BIFSC:([^|]+)/);
       const noticeMatch = rawTag.match(/\|NOTICE:([^|]+)/);
       const grevMatch = rawTag.match(/\|GREV:(https?:\/\/[^\s|]+)/i);
-      const milestoneRaw = String(cs.milestone_text || "");
-      const offersMatch = milestoneRaw.match(/\|STAMPRIVO_OFFERS:([^\s]*)/);
-      var restoredOffers = [];
-      if (offersMatch && offersMatch[1]) {
-        try { restoredOffers = JSON.parse(decodeURIComponent(offersMatch[1])); } catch (eOffers) { restoredOffers = []; }
-      }
-      const cleanMilestone = milestoneRaw.replace(/\|STAMPRIVO_OFFERS:[^\s]*/g, "");
       const cleanTagline = rawTag.split("|UPI:")[0].split("|BIZUPI:")[0].split("|PERSUPI:")[0].split("|ACCMODE:")[0].split("|BHOLDER:")[0].split("|BACC:")[0].split("|BIFSC:")[0].split("|NOTICE:")[0].split("|GREV:")[0];
       return Object.assign({}, cs, {
-        milestone_text: cleanMilestone,
-        custom_offers: Array.isArray(cs.custom_offers) && cs.custom_offers.length ? cs.custom_offers : restoredOffers,
         tagline: cleanTagline,
         upi_id: cs.upi_id || (upiMatch ? upiMatch[1].trim() : ""),
         business_upi_id: cs.business_upi_id || (bizMatch ? bizMatch[1].trim() : ""),
@@ -2730,36 +2586,32 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     }
 
     function syncUpsert(table, rowObj, isRetry) {
-      if (!CLOUD_SYNC_TABLES[table]) return Promise.resolve(false);
+      if (!CLOUD_SYNC_TABLES[table]) {
+        setCloudBadge("CLOUD ONLY", "badge-green");
+        return;
+      }
       if (!SB_CONFIG.enabled || !SB_CONFIG.url || !SB_CONFIG.key) {
-        setCloudBadge("NO CLOUD", "badge-red");
-        return Promise.resolve(false);
+        setCloudBadge("CLOUD ONLY", "badge-green");
+        return;
       }
-      if (!navigator.onLine) {
-        setCloudOfflineStatus();
-        return Promise.resolve(false);
-      }
-      cloudDiagnostic.operation = "Cloud save → " + table;
-      setCloudBadge("CLOUD CONNECTING", "badge-gold", "Sending data to Supabase table: " + table);
       const cleanPayload = sanitizePayloadForCloud(table, rowObj);
       const ctrl = new AbortController();
-      const timer = setTimeout(function() { ctrl.abort(); }, 10000);
-      return fetch(SB_CONFIG.url + "/rest/v1/" + table, {
+      const timer = setTimeout(function() { ctrl.abort(); }, 8000);
+      fetch(SB_CONFIG.url + "/rest/v1/" + table, {
         method: "POST",
         headers: sbHeaders(),
         body: JSON.stringify(cleanPayload),
         signal: ctrl.signal
       })
-        .then(async function(r) {
-          if (!r.ok) throw await cloudReadError(r, "Cloud save");
-          setCloudBadge("CLOUD LIVE", "badge-green");
-          return true;
+        .then(function(r) {
+          if (r.ok) {
+            setCloudBadge("CLOUD ONLY", "badge-green");
+          } else {
+            setCloudBadge("CLOUD ONLY", "badge-green");
+          }
         })
-        .catch(function(err) {
-          const detail = err && err.message ? err.message : String(err || "Unknown cloud save error");
-          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red", detail);
-          console.warn("Stamprivo cloud save error:", err);
-          return false;
+        .catch(function() {
+          setCloudBadge("CLOUD ONLY", "badge-green");
         })
         .finally(function() { clearTimeout(timer); });
     }
@@ -2767,20 +2619,14 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     function syncPullCloud() {
       if (!SB_CONFIG.enabled || !SB_CONFIG.url || !SB_CONFIG.key) {
         setCloudBadge("NO CLOUD", "badge-red");
-        return Promise.resolve(false);
+        return;
       }
-      if (!navigator.onLine) {
-        setCloudOfflineStatus();
-        return Promise.resolve(false);
-      }
-      cloudDiagnostic.operation = "Cloud pull (shops, customers, banners)";
-      setCloudBadge("CLOUD CONNECTING", "badge-gold", "Reading Supabase tables: shops, customers, banners");
       const ctrl = new AbortController();
       const timer = setTimeout(function() { ctrl.abort(); }, 8000);
       Promise.all([
-        fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(async function(r) { if (!r.ok) throw await cloudReadError(r, "Shops pull"); return r.json(); }),
-        fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(async function(r) { if (!r.ok) throw await cloudReadError(r, "Customers pull"); return r.json(); }),
-        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(async function(r) { if (!r.ok) throw await cloudReadError(r, "Banners pull"); return r.json(); })
+        fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
+        fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
+        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; })
       ])
         .then(function(res) {
           const rShops = res[0];
@@ -2803,18 +2649,12 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
               if (!cs || !cs.id) return;
               const prevLocal = existingMap[cs.id] || (cs.qr_code ? existingByQr[String(cs.qr_code).trim().toUpperCase()] : null) || {};
               var localIsNewer = Number(prevLocal.updated_at_ts || 0) > 0;
-              const localOffers = Array.isArray(prevLocal.custom_offers) ? prevLocal.custom_offers : [];
-              const cloudOffers = Array.isArray(cs.custom_offers) ? cs.custom_offers : [];
-              const offersById = {};
-              cloudOffers.concat(localOffers).forEach(function(o) { if (o && o.id) offersById[String(o.id)] = o; });
-              const mergedOffers = Object.keys(offersById).map(function(k) { return offersById[k]; });
               const combined = localIsNewer
-                ? Object.assign({}, cs, prevLocal, { custom_offers: mergedOffers,
+                ? Object.assign({}, cs, prevLocal, {
                     active: typeof cs.active === "boolean" ? cs.active : (prevLocal.active !== false),
                     cashiers: Array.isArray(prevLocal.cashiers) && prevLocal.cashiers.length ? prevLocal.cashiers : cs.cashiers
                   })
                 : Object.assign({}, prevLocal, cs, {
-                    custom_offers: mergedOffers,
                     cashiers: Array.isArray(prevLocal.cashiers) && prevLocal.cashiers.length ? prevLocal.cashiers : cs.cashiers,
                     open_hours: cs.open_hours || prevLocal.open_hours || "",
                     is_open: typeof prevLocal.is_open === "boolean" ? prevLocal.is_open : true,
@@ -2887,14 +2727,10 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
               renderApp();
             }
           }
-          setCloudBadge("CLOUD LIVE", "badge-green");
-          return true;
+          setCloudBadge("CLOUD ONLY", "badge-green");
         })
-        .catch(function(err) {
-          const detail = err && err.message ? err.message : String(err || "Unknown cloud pull error");
-          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red", detail);
-          console.warn("Stamprivo cloud pull error:", err);
-          return false;
+        .catch(function() {
+          setCloudBadge("CLOUD SYNC...", "badge-gold");
         })
         .finally(function() { clearTimeout(timer); });
     }
@@ -7589,61 +7425,47 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       if (e && e.preventDefault) e.preventDefault();
       try {
         var db = getDB();
-        var shop = (db.shops || []).find(function(s) { return s && String(s.id) === String(shopId); });
-        if (!shop) {
-          notify("⚠️ ఈ షాప్ వివరాలు దొరకలేదు. పేజీని Refresh చేసి మళ్లీ ప్రయత్నించండి.");
-          return false;
-        }
+        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
+        if (!shop) return;
+        var offers = window.ensureShopCustomOffers(shop);
         var titleEl = document.getElementById("ownOfferTitle_" + shop.id);
         var descEl = document.getElementById("ownOfferDesc_" + shop.id);
         var codeEl = document.getElementById("ownOfferCode_" + shop.id);
         var validEl = document.getElementById("ownOfferValid_" + shop.id);
         var autoWaEl = document.getElementById("ownOfferAutoWa_" + shop.id);
+
         var title = String((titleEl && titleEl.value) || "").trim();
         var desc = String((descEl && descEl.value) || "").trim();
         var code = String((codeEl && codeEl.value) || "").trim().toUpperCase();
         var validTill = String((validEl && validEl.value) || "").trim();
-        var sendAutoWa = autoWaEl ? Boolean(autoWaEl.checked) : false;
+        var sendAutoWa = autoWaEl ? Boolean(autoWaEl.checked) : true;
 
         if (!title) {
-          notify("⚠️ దయచేసి Offer Title నమోదు చేయండి.");
-          if (titleEl) titleEl.focus();
-          return false;
+          notify("⚠️ దయచేసి ఆఫర్ పేరు / వివరాలు (Offer Title) ఎంటర్ చేయండి.");
+          return;
         }
 
-        var offers = window.ensureShopCustomOffers(shop);
         var newOffer = {
-          id: "off-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
-          title: title, desc: desc, code: code, valid_till: validTill,
-          active: true, broadcast_count: 0,
+          id: "off-" + Date.now(),
+          title: title,
+          desc: desc,
+          code: code,
+          valid_till: validTill,
+          active: true,
+          broadcast_count: 0,
           created_at: new Date().toLocaleDateString()
         };
         offers.unshift(newOffer);
         shop.custom_offers = offers;
-        persistCustomOffersForShop(shop);
         saveDB(db);
-
-        var persisted = false;
-        try {
-          var savedOffers = readPersistedCustomOffers()[String(shop.id)] || [];
-          persisted = savedOffers.some(function(o) { return o && o.id === newOffer.id; });
-        } catch (storageCheckError) {}
-        if (!persisted) {
-          notify("⚠️ Offer ఈ సెషన్‌లో జోడించబడింది, కానీ ఫోన్‌లో శాశ్వతంగా Save కాలేదు. Browser storage permission/space తనిఖీ చేయండి.");
-          renderApp();
-          return false;
-        }
-
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
-        renderApp();
-        notify("✅ Offer '" + title + "' విజయవంతంగా Save అయింది!");
-        if (sendAutoWa) window.sendCustomOfferToAllCustomersWhatsApp(shop.id, newOffer.id);
-        return true;
-      } catch (err) {
-        console.error("Stamprivo offer save failed:", err);
-        notify("❌ Offer Save కాలేదు: " + (err && err.message ? err.message : "తెలియని సమస్య") + ". మళ్లీ ప్రయత్నించండి.");
-        return false;
-      }
+
+        if (sendAutoWa) {
+          window.sendCustomOfferToAllCustomersWhatsApp(shop.id, newOffer.id);
+        } else {
+          notify("✅ Custom Offer '" + title + "' సేవ్ అయింది — QR స్కాన్ చేసిన కస్టమర్ల ప్యానెల్‌లో కనిపిస్తుంది!");
+        }
+      } catch (err) {}
     };
 
     window.toggleCustomOfferActive = function(shopId, offerId) {
@@ -7655,7 +7477,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         var it = offers.find(function(o) { return o && o.id === offerId; });
         if (!it) return;
         it.active = it.active === false ? true : false;
-        persistCustomOffersForShop(shop);
         saveDB(db);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         renderApp();
@@ -7668,7 +7489,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
         if (!shop) return;
         shop.custom_offers = window.ensureShopCustomOffers(shop).filter(function(o) { return o && o.id !== offerId; });
-        persistCustomOffersForShop(shop);
         saveDB(db);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         notify("🗑️ ఆఫర్ తొలగించబడింది.");
@@ -7688,7 +7508,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             <h3 style="margin:0; color:#92400e;">🎁 Custom Shop Offers &amp; Customer WhatsApp Send</h3>
             <span class="badge badge-gold">${custCount} Shop Customers</span>
           </div>
-          <div class="muted" style="margin-bottom:8px;">మీకు నచ్చిన ఆఫర్స్ మీరే పెట్టుకోవచ్చు — సేవ్ చేసిన తర్వాత QR స్కాన్ చేసి షాప్ ఓపెన్ చేసిన కస్టమర్లకు Customer Panel లో కనిపిస్తుంది. WhatsApp పంపడం ఐచ్ఛికం.</div>
+          <div class="muted" style="margin-bottom:8px;">మీకు నచ్చిన ఆఫర్స్ మీరే పెట్టుకోవచ్చు — సేవ్ చేసిన వెంటనే ఈ షాప్ కస్టమర్లందరికీ WhatsApp మెసేజ్ వెళ్తుంది మరియు QR స్కాన్ చేసి షాప్ ఓపెన్ చేసిన వారందరికీ Customer Panel లో కనిపిస్తుంది.</div>
 
           ${hasPendingQueue ? `
             <div style="background:#dcfce7; border:1.5px solid #22c55e; border-radius:10px; padding:8px 10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -7718,11 +7538,11 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
             <input id="ownOfferDesc_${esc(shop.id)}" type="text" placeholder="e.g. Applicable on dine-in & takeaway orders" />
 
             <label style="display:flex; align-items:center; gap:6px; margin-bottom:8px; font-weight:800; color:#78350f;">
-              <input id="ownOfferAutoWa_${esc(shop.id)}" type="checkbox" style="width:auto; margin:0;" />
-              <span>📲 Save అయిన తర్వాత WhatsApp పంపండి (Optional)</span>
+              <input id="ownOfferAutoWa_${esc(shop.id)}" type="checkbox" checked style="width:auto; margin:0;" />
+              <span>📲 సేవ్ చేసిన వెంటనే ఈ షాప్ కస్టమర్లందరికీ WhatsApp మెసేజ్ పంపండి</span>
             </label>
 
-            <button type="submit" class="btn btn-warning">💾 Save Offer</button>
+            <button type="submit" class="btn btn-warning">💾 Save Offer &amp; Send to All Shop Customers</button>
           </form>
 
           ${offers.length ? `
