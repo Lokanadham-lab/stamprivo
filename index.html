@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Supabase Schema Matched & Clean Sync</title>
+  <title>Stamprivo — Role PIN Lock, Owner & Cashier PIN Control</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -5605,12 +5605,38 @@
       notify("🔄 షాపు స్టేటస్ మార్చబడింది.");
     }
 
-    function resetShopPinsAdmin(shopId) {
+    function resetShopPinsAdmin(shopId, customOwnPin, customCashPin) {
       const db = getDB();
       const s = db.shops.find(function(x) { return x.id === shopId; });
-      if (s) { s.owner_pin = "1234"; s.cashier_pin = "2222"; syncUpsert("shops", s); }
+      if (!s) return;
+      const nextOwn = String((customOwnPin !== undefined && customOwnPin !== null && String(customOwnPin).trim()) ? String(customOwnPin).trim() : "1234");
+      const nextCash = String((customCashPin !== undefined && customCashPin !== null && String(customCashPin).trim()) ? String(customCashPin).trim() : "2222");
+      s.owner_pin = nextOwn;
+      s.cashier_pin = nextCash;
+      if (Array.isArray(s.cashiers) && s.cashiers.length > 0 && s.cashiers[0]) {
+        s.cashiers[0].pin = nextCash;
+      }
+      s.updated_at_ts = Date.now();
       saveDB(db);
-      notify("🔑 షాపు Owner PIN (1234) & Cashier PIN (2222) రీసెట్ అయ్యాయి!");
+      if (typeof syncUpsert === "function") syncUpsert("shops", s);
+      notify("🔑 '" + s.name + "' — Owner PIN (" + nextOwn + ") & Cashier PIN (" + nextCash + ") రీసెట్ అయ్యాయి!");
+    }
+
+    function resetShopPinsWithCustomAdmin(shopId) {
+      const db = getDB();
+      const s = db.shops.find(function(x) { return x.id === shopId; });
+      if (!s) return;
+      const oInp = document.getElementById("admResetOwnPin_" + shopId);
+      const cInp = document.getElementById("admResetCashPin_" + shopId);
+      const newO = String((oInp && oInp.value) || "").trim();
+      const newC = String((cInp && cInp.value) || "").trim();
+      if ((newO && newO.length < 4) || (newC && newC.length < 4)) {
+        notify("⚠️ కొత్త PIN కనీసం 4 అంకెలు ఉండాలి.");
+        return;
+      }
+      resetShopPinsAdmin(shopId, newO || s.owner_pin || "1234", newC || s.cashier_pin || "2222");
+      if (oInp) oInp.value = "";
+      if (cInp) cInp.value = "";
     }
 
     function addExecutiveAdmin(e) {
@@ -7751,7 +7777,7 @@
         return `
           <div class="card">
             <h3>🔐 ${t("ownerTitle")}</h3>
-            <p class="muted">Demo PINs &mdash; Owner: <code>${esc(shop.owner_pin)}</code> | Cashier: <code>${esc(shop.cashier_pin)}</code></p>
+            <p class="muted">మీ షాపు Owner PIN లేదా Cashier PIN ఎంటర్ చేసి లాగిన్ అవ్వండి.</p>
             <form onsubmit="loginCounter(event)">
               <input id="cntPin" type="password" placeholder="Enter Owner or Cashier PIN" maxlength="6" required />
               <button class="btn btn-primary" type="submit">Unlock Counter</button>
@@ -8483,7 +8509,7 @@
         return `
           <div class="card">
             <h3>🤝 ${t("execTitle")}</h3>
-            <p class="muted">Demo Partner ID: <code>EXEC-101</code> | PIN: <code>1111</code></p>
+            <p class="muted">మీ Executive / Channel Partner ID మరియు PIN ఎంటర్ చేయండి.</p>
             <form onsubmit="loginExecutive(event)">
               <input id="exIdInput" type="text" placeholder="Executive / Channel Partner ID" required />
               <input id="exPinInput" type="password" placeholder="Partner PIN" required />
@@ -8750,7 +8776,7 @@
         return `
           <div class="card">
             <h3>🛡️ ${t("adminTitle")}</h3>
-            <p class="muted">Master Admin Passkey: <code>lds2026</code> | Central Operating Manager PIN: <code>9999</code></p>
+            <p class="muted">మీ Master Admin Passkey లేదా Central Operating Manager PIN ఎంటర్ చేయండి.</p>
             <form onsubmit="loginAdminOrCom(event)">
               <input id="admKeyInput" type="password" placeholder="Enter Master Passkey or COM PIN" required />
               <button class="btn btn-danger" type="submit">Access Central Command</button>
@@ -8867,7 +8893,12 @@
                       <button type="button" class="btn btn-dark btn-sm" onclick="state.activeShopId='${esc(s.id)}';state.counterRole='OWNER';state.view='counter';renderApp();">🏪 POS</button>
                       <button type="button" class="btn btn-outline btn-sm" onclick="toggleShopActive('${esc(s.id)}')">${s.active?"Deactivate":"Activate"}</button>
                       <button type="button" class="btn btn-primary btn-sm" onclick="renewShopPlanAdmin('${esc(s.id)}')">🔄 Renew</button>
-                      <button type="button" class="btn btn-warning btn-sm" onclick="resetShopPinsAdmin('${esc(s.id)}')">🔑 Reset PINs</button>
+                      <div class="row" style="margin-top:6px; width:100%;">
+                        <input id="admResetOwnPin_${esc(s.id)}" type="password" placeholder="New Owner PIN (opt)" maxlength="8" style="margin-bottom:0; padding:6px 8px; font-size:12px;" />
+                        <input id="admResetCashPin_${esc(s.id)}" type="password" placeholder="New Cashier PIN (opt)" maxlength="8" style="margin-bottom:0; padding:6px 8px; font-size:12px;" />
+                        <button type="button" class="btn btn-warning btn-sm" onclick="resetShopPinsWithCustomAdmin('${esc(s.id)}')">🔑 Set / Reset PINs</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="resetShopPinsAdmin('${esc(s.id)}', '1234', '2222')">↺ Default PINs</button>
+                      </div>
                       <button type="button" class="btn btn-success btn-sm" onclick="(function(){ const wa = String('${esc(s.whatsapp || SUPPORT_WA)}').replace(/\D/g,''); const msg = '🔔 *Stamprivo Subscription Reminder*\\nStore: *' + ${JSON.stringify(s.name)} + '* (' + ${JSON.stringify(s.qr_code)} + ')\\nPlan: ' + ${JSON.stringify(s.plan || 'Monthly ₹199')} + '\\nPlease renew your Stamprivo Digital Loyalty plan to keep customer stamps active!'; window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank'); })()">📲 Renewal Ping</button>
                     </div>
                   </div>
