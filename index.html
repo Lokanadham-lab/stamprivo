@@ -2467,12 +2467,26 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       };
     }
 
+    let cloudBadgeState = "CLOUD CONNECTING";
     function setCloudBadge(text, cls) {
+      cloudBadgeState = text;
       const pill = document.getElementById("cloudPill");
       if (!pill) return;
       pill.textContent = text;
       pill.className = "badge " + cls;
+      pill.setAttribute("title", "Cloud status: " + text);
+      pill.setAttribute("aria-live", "polite");
     }
+
+    function setCloudOfflineStatus() {
+      setCloudBadge("OFFLINE", "badge-red");
+    }
+
+    window.addEventListener("offline", setCloudOfflineStatus);
+    window.addEventListener("online", function() {
+      setCloudBadge("CLOUD CONNECTING", "badge-gold");
+      if (typeof syncPullCloud === "function") syncPullCloud();
+    });
 
     const CLOUD_SYNC_TABLES = { shops: true, customers: true, banners: true, menus: true, stamp_logs: true, bill_claims: true, qr_stand_orders: true };
 
@@ -2638,32 +2652,34 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     }
 
     function syncUpsert(table, rowObj, isRetry) {
-      if (!CLOUD_SYNC_TABLES[table]) {
-        setCloudBadge("CLOUD ONLY", "badge-green");
-        return;
-      }
+      if (!CLOUD_SYNC_TABLES[table]) return Promise.resolve(false);
       if (!SB_CONFIG.enabled || !SB_CONFIG.url || !SB_CONFIG.key) {
-        setCloudBadge("CLOUD ONLY", "badge-green");
-        return;
+        setCloudBadge("NO CLOUD", "badge-red");
+        return Promise.resolve(false);
       }
+      if (!navigator.onLine) {
+        setCloudOfflineStatus();
+        return Promise.resolve(false);
+      }
+      setCloudBadge("CLOUD CONNECTING", "badge-gold");
       const cleanPayload = sanitizePayloadForCloud(table, rowObj);
       const ctrl = new AbortController();
-      const timer = setTimeout(function() { ctrl.abort(); }, 8000);
-      fetch(SB_CONFIG.url + "/rest/v1/" + table, {
+      const timer = setTimeout(function() { ctrl.abort(); }, 10000);
+      return fetch(SB_CONFIG.url + "/rest/v1/" + table, {
         method: "POST",
         headers: sbHeaders(),
         body: JSON.stringify(cleanPayload),
         signal: ctrl.signal
       })
         .then(function(r) {
-          if (r.ok) {
-            setCloudBadge("CLOUD ONLY", "badge-green");
-          } else {
-            setCloudBadge("CLOUD ONLY", "badge-green");
-          }
+          if (!r.ok) throw new Error("Cloud save failed (HTTP " + r.status + ")");
+          setCloudBadge("CLOUD LIVE", "badge-green");
+          return true;
         })
-        .catch(function() {
-          setCloudBadge("CLOUD ONLY", "badge-green");
+        .catch(function(err) {
+          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red");
+          console.warn("Stamprivo cloud save error:", err);
+          return false;
         })
         .finally(function() { clearTimeout(timer); });
     }
@@ -2671,14 +2687,19 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     function syncPullCloud() {
       if (!SB_CONFIG.enabled || !SB_CONFIG.url || !SB_CONFIG.key) {
         setCloudBadge("NO CLOUD", "badge-red");
-        return;
+        return Promise.resolve(false);
       }
+      if (!navigator.onLine) {
+        setCloudOfflineStatus();
+        return Promise.resolve(false);
+      }
+      setCloudBadge("CLOUD CONNECTING", "badge-gold");
       const ctrl = new AbortController();
       const timer = setTimeout(function() { ctrl.abort(); }, 8000);
       Promise.all([
-        fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
-        fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
-        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; })
+        fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { if (!r.ok) throw new Error("Shops pull failed: " + r.status); return r.json(); }),
+        fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { if (!r.ok) throw new Error("Customers pull failed: " + r.status); return r.json(); }),
+        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { if (!r.ok) throw new Error("Banners pull failed: " + r.status); return r.json(); })
       ])
         .then(function(res) {
           const rShops = res[0];
@@ -2785,10 +2806,13 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
               renderApp();
             }
           }
-          setCloudBadge("CLOUD ONLY", "badge-green");
+          setCloudBadge("CLOUD LIVE", "badge-green");
+          return true;
         })
-        .catch(function() {
-          setCloudBadge("CLOUD SYNC...", "badge-gold");
+        .catch(function(err) {
+          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red");
+          console.warn("Stamprivo cloud pull error:", err);
+          return false;
         })
         .finally(function() { clearTimeout(timer); });
     }
