@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Auto-Save Menu Edit Photo & Description</title>
+  <title>Stamprivo — Updated ZIP with Inline Edit Photo Auto-Save</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -7115,6 +7115,28 @@
       else html += renderAdmin(db);
 
       app.innerHTML = html;
+
+      try {
+        var fileInputs = app.querySelectorAll('input[type="file"]');
+        fileInputs.forEach(function(fi) {
+          var parentCard = fi.closest ? fi.closest(".card, div") : fi.parentElement;
+          var cardTxt = parentCard ? (parentCard.textContent || "") : "";
+          var isEditCard = /Edit:|Change Photo/i.test(cardTxt) && !/Add Menu Item/i.test(cardTxt);
+          if (isEditCard && !fi.getAttribute("data-inline-edit-bound")) {
+            fi.setAttribute("data-inline-edit-bound", "1");
+            fi.addEventListener("change", function() {
+              var sid = (window.state && window.state.activeShopId) || "shop-1";
+              var dbNow = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+              var mList = (dbNow && dbNow.menus && Array.isArray(dbNow.menus[sid])) ? dbNow.menus[sid] : [];
+              var firstItem = mList[0] || { id: "m1" };
+              if (typeof window.handleInlineEditMenuPhotoFile === "function") {
+                window.handleInlineEditMenuPhotoFile(this, sid, firstItem.id);
+              }
+            });
+          }
+        });
+      } catch (eBind) {}
+
       try { window.wrapPasswordInputsWithShowHide(app); } catch (ePw) {}
       try { if (typeof window.__stamprivoEnsureAllButtonsWired === "function") window.__stamprivoEnsureAllButtonsWired(); } catch (eBtn) {}
     }
