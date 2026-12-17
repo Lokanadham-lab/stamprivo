@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Live Menu Photo Preview & Upload Fix</title>
+  <title>Stamprivo — Auto-Save Menu Edit Photo & Description</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4783,6 +4783,62 @@
           descEl.setAttribute("data-auto-generated", "1");
         }
       } catch (e) {}
+    };
+
+    
+    window.handleInlineEditMenuPhotoFile = function(inputEl, shopId, itemId) {
+      try {
+        var file = inputEl && inputEl.files && inputEl.files[0];
+        if (!file) return;
+        var fname = String(file.name || "menu_item.jpg");
+        var kbSize = Math.max(1, Math.round((Number(file.size || 0)) / 1024));
+        var isImgMime = String(file.type || "").indexOf("image/") === 0;
+        var isImgExt = /\.(jpe?g|png|webp|gif|bmp|heic|heif|svg)$/i.test(fname);
+        if (!isImgMime && !isImgExt) {
+          if (typeof notify === "function") notify("⚠️ దయచేసి Image (JPG/PNG/WEBP) ఫైల్ ఎంచుకోండి.");
+          try { inputEl.value = ""; } catch (e0) {}
+          return;
+        }
+        var reader = new FileReader();
+        reader.onerror = function() {
+          if (typeof notify === "function") notify("⚠️ ఇమేజ్ ఫైల్ చదవడంలో లోపం జరిగింది (" + fname + ").");
+        };
+        reader.onload = function() {
+          var raw = String(reader.result || "");
+          var applyPhoto = function(imgData) {
+            var finalData = imgData || raw;
+            var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+            var sid = shopId || (window.state && window.state.activeShopId) || "shop-1";
+            if (db && db.menus && Array.isArray(db.menus[sid])) {
+              var target = db.menus[sid].find(function(m) { return m && m.id === itemId; });
+              if (target) {
+                target.photo_url = finalData;
+                if (typeof saveDB === "function") saveDB(db);
+                if (typeof syncUpsert === "function") syncUpsert("menus", target);
+              }
+            }
+            var prevImg = document.getElementById("inlineEditPhotoPreview_" + itemId);
+            if (prevImg) {
+              prevImg.src = finalData;
+              prevImg.style.display = "inline-block";
+            }
+            var prevLbl = document.getElementById("inlineEditPhotoLabel_" + itemId);
+            if (prevLbl) {
+              prevLbl.textContent = "✅ Auto-Saved Photo: " + fname + " (" + kbSize + " KB)";
+            }
+            if (window.state) {
+              window.state.msg = "✅ Photo Auto-Saved: " + fname + " (" + kbSize + " KB)";
+            }
+            try { inputEl.value = ""; } catch (e1) {}
+          };
+          if (typeof compressImageDataUrl === "function") {
+            compressImageDataUrl(raw, 480, 0.76).then(applyPhoto).catch(function() { applyPhoto(raw); });
+          } else {
+            applyPhoto(raw);
+          }
+        };
+        reader.readAsDataURL(file);
+      } catch (err) {}
     };
 
     function saveMenuItem(e) {
