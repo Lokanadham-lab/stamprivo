@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Direct Supabase Menus Cloud Sync</title>
+  <title>Stamprivo — Full Features Suite (All Panels Upgraded)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -7587,6 +7587,44 @@
       } catch (e) {}
     };
 
+    window.applyOfferPresetToForm = function(shopId, title, desc, code, valid, tag) {
+      try {
+        var tEl = document.getElementById("ownOfferTitle_" + shopId);
+        var dEl = document.getElementById("ownOfferDesc_" + shopId);
+        var cEl = document.getElementById("ownOfferCode_" + shopId);
+        var vEl = document.getElementById("ownOfferValid_" + shopId);
+        var gEl = document.getElementById("ownOfferTag_" + shopId);
+        if (tEl) tEl.value = title || "";
+        if (dEl) dEl.value = desc || "";
+        if (cEl) cEl.value = code || "";
+        if (vEl) vEl.value = valid || "";
+        if (gEl) gEl.value = tag || "HOT DEAL";
+        if (typeof notify === "function") notify("✨ Preset Loaded: " + title + " — Save నొక్కితే లైవ్ అవుతుంది!");
+      } catch (e) {}
+    };
+
+    window.copyOfferCouponCode = function(codeStr) {
+      try {
+        var c = String(codeStr || "").trim();
+        if (!c) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(c).catch(function() {});
+        }
+        if (typeof notify === "function") notify("📋 Coupon Code Copied: " + c);
+      } catch (e) {}
+    };
+
+    window.toggleBannerPinTop = function(id) {
+      try {
+        var db = getDB();
+        var b = (db.banners || []).find(function(x) { return x && x.id === id; });
+        if (!b) return;
+        b.pinned = !b.pinned;
+        saveDB(db);
+        if (typeof notify === "function") notify(b.pinned ? "📌 యాడ్ టాప్‌లో Pin చేయబడింది!" : "Unpinned.");
+      } catch (e) {}
+    };
+
     window.saveCustomOfferForShop = function(e, shopId) {
       if (e && e.preventDefault) e.preventDefault();
       try {
@@ -7598,6 +7636,7 @@
         var descEl = document.getElementById("ownOfferDesc_" + shop.id);
         var codeEl = document.getElementById("ownOfferCode_" + shop.id);
         var validEl = document.getElementById("ownOfferValid_" + shop.id);
+        var tagEl = document.getElementById("ownOfferTag_" + shop.id);
         var autoWaEl = document.getElementById("ownOfferAutoWa_" + shop.id);
 
         var title = String((titleEl && titleEl.value) || "").trim();
@@ -7611,12 +7650,14 @@
           return;
         }
 
+        var offerTag = String((tagEl && tagEl.value) || "HOT DEAL").trim();
         var newOffer = {
           id: "off-" + Date.now(),
           title: title,
           desc: desc,
           code: code,
           valid_till: validTill,
+          tag: offerTag,
           active: true,
           broadcast_count: 0,
           created_at: new Date().toLocaleDateString()
@@ -7685,6 +7726,18 @@
             </div>
           ` : ""}
 
+          <div style="margin-bottom:8px;">
+            <div style="font-size:11px; font-weight:800; color:#78350f; margin-bottom:4px;">⚡ One-Tap Offer Presets:</div>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="btn-sm btn-outline" style="padding:3px 7px; font-size:10.5px;" onclick="applyOfferPresetToForm('${esc(shop.id)}', '₹50 OFF on ₹250+', 'Valid on dine-in & takeaway orders', 'SAVE50', 'Today Only', 'HOT DEAL')">₹50 OFF</button>
+              <button type="button" class="btn-sm btn-outline" style="padding:3px 7px; font-size:10.5px;" onclick="applyOfferPresetToForm('${esc(shop.id)}', '2X Happy Hour Stamps', 'Earn double stamps on every bill', 'DOUBLE2X', 'This Week', 'LIMITED TIME')">2X Stamps</button>
+              <button type="button" class="btn-sm btn-outline" style="padding:3px 7px; font-size:10.5px;" onclick="applyOfferPresetToForm('${esc(shop.id)}', 'Welcome Offer: +2 Bonus Stamps', 'First-time visitors get 2 bonus stamps', 'WELCOME2', 'New Customers', 'WELCOME')">Welcome</button>
+              <button type="button" class="btn-sm btn-outline" style="padding:3px 7px; font-size:10.5px;" onclick="applyOfferPresetToForm('${esc(shop.id)}', 'We Miss You: 10% OFF', 'Special win-back discount on your next visit', 'BACK10', '7 Days', 'WIN-BACK')">Win-Back</button>
+              <button type="button" class="btn-sm btn-outline" style="padding:3px 7px; font-size:10.5px;" onclick="applyOfferPresetToForm('${esc(shop.id)}', 'Combo Special: Buy 2 Get 1 Free', 'Combo deal on selected store items', 'COMBO1', 'Weekend', 'COMBO')">Combo</button>
+              <button type="button" class="btn-sm btn-outline" style="padding:3px 7px; font-size:10.5px;" onclick="applyOfferPresetToForm('${esc(shop.id)}', 'Festival Special Offer', 'Celebrate with flat discount on total bill', 'FEST26', 'Festival', 'NEW')">Festival</button>
+            </div>
+          </div>
+
           <form onsubmit="saveCustomOfferForShop(event, '${esc(shop.id)}')">
             <label>Offer Title (మీకు నచ్చిన ఆఫర్ పేరు — ఉదా: Buy 2 Get 1 Free / ₹50 OFF on ₹300)</label>
             <input id="ownOfferTitle_${esc(shop.id)}" type="text" placeholder="e.g. Festival Special: ₹50 OFF above ₹300" required />
@@ -7697,6 +7750,17 @@
               <div>
                 <label>Valid Till (Optional)</label>
                 <input id="ownOfferValid_${esc(shop.id)}" type="text" placeholder="e.g. 31 Dec or Today Only" />
+              </div>
+              <div>
+                <label>Highlight Badge</label>
+                <select id="ownOfferTag_${esc(shop.id)}">
+                  <option value="HOT DEAL">🔥 HOT DEAL</option>
+                  <option value="NEW">🆕 NEW</option>
+                  <option value="LIMITED TIME">⏳ LIMITED TIME</option>
+                  <option value="WELCOME">👋 WELCOME</option>
+                  <option value="WIN-BACK">💛 WIN-BACK</option>
+                  <option value="COMBO">🎁 COMBO</option>
+                </select>
               </div>
             </div>
 
@@ -7756,8 +7820,11 @@
             return `
               <div style="background:#ffffff; border:1px solid #fcd34d; border-radius:12px; padding:10px 12px; margin-bottom:8px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <strong style="font-size:13px; color:#0f172a;">🔥 ${esc(o.title)}</strong>
-                  ${o.code ? `<span class="badge badge-blue">Code: ${esc(o.code)}</span>` : ""}
+                  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                    <span class="badge badge-red" style="font-size:9px;">${esc(o.tag || 'HOT DEAL')}</span>
+                    <strong style="font-size:13px; color:#0f172a;">${esc(o.title)}</strong>
+                  </div>
+                  ${o.code ? `<div style="display:flex; align-items:center; gap:4px;"><span class="badge badge-blue">Code: ${esc(o.code)}</span><button type="button" class="btn-sm btn-outline" style="padding:2px 6px; font-size:10px;" onclick="copyOfferCouponCode('${esc(o.code)}')">📋 Copy</button></div>` : ""}
                 </div>
                 ${o.desc ? `<div class="muted" style="margin-top:3px; color:#334155;">${esc(o.desc)}</div>` : ""}
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;">
@@ -7771,6 +7838,172 @@
       `;
     };
 
+    
+    window.__STAMPRIVO_TOP_AD_IDX__ = window.__STAMPRIVO_TOP_AD_IDX__ || 0;
+    window.__STAMPRIVO_TOP_AD_PAUSED__ = window.__STAMPRIVO_TOP_AD_PAUSED__ || false;
+
+    function pauseAllTopSliderVideos() {
+      try {
+        var box = document.getElementById("stamprivoTopAdSliderCard");
+        if (!box) return;
+        var vids = box.querySelectorAll("video");
+        vids.forEach(function(v) {
+          try { v.pause(); v.muted = true; } catch (eV) {}
+        });
+      } catch (e) {}
+    }
+
+    function getSortedActivePromoAds(db) {
+      var rawList = ((db && Array.isArray(db.banners)) ? db.banners : []).filter(function(b) { return b && b.active !== false; });
+      return rawList.slice(0).sort(function(a, b) {
+        var pa = (a && a.pinned) ? 1 : 0;
+        var pb = (b && b.pinned) ? 1 : 0;
+        return pb - pa;
+      });
+    }
+
+    window.toggleTopAdAutoRotate = function() {
+      window.__STAMPRIVO_TOP_AD_PAUSED__ = !window.__STAMPRIVO_TOP_AD_PAUSED__;
+      if (typeof renderApp === "function") renderApp();
+    };
+
+    window.shareTopPromoAdWhatsApp = function(titleTxt, urlTxt) {
+      try {
+        var msg = "🔥 *" + String(titleTxt || "Special Offer") + "*
+🔗 " + String(urlTxt || "");
+        window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+      } catch (e) {}
+    };
+
+    window.copyTopPromoAdLink = function(urlTxt, labelTxt) {
+      try {
+        var u = String(urlTxt || "");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(u).catch(function() {});
+        }
+        if (typeof notify === "function") notify("📋 Copied (" + String(labelTxt || "Offer") + "): " + u);
+      } catch (e) {}
+    };
+
+    window.stepTopPromoAd = function(delta) {
+      try {
+        pauseAllTopSliderVideos();
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var list = getSortedActivePromoAds(db);
+        if (!list.length) return;
+        var len = list.length;
+        window.__STAMPRIVO_TOP_AD_IDX__ = (((window.__STAMPRIVO_TOP_AD_IDX__ || 0) + Number(delta || 1)) % len + len) % len;
+        if (typeof renderApp === "function") renderApp();
+      } catch (e) {}
+    };
+
+    window.jumpTopPromoAd = function(idx) {
+      try {
+        pauseAllTopSliderVideos();
+        window.__STAMPRIVO_TOP_AD_IDX__ = Math.max(0, Number(idx || 0));
+        if (typeof renderApp === "function") renderApp();
+      } catch (e) {}
+    };
+
+    if (!window.__STAMPRIVO_TOP_AD_TIMER__) {
+      window.__STAMPRIVO_TOP_AD_TIMER__ = setInterval(function() {
+        try {
+          if (window.__STAMPRIVO_TOP_AD_PAUSED__) return;
+          if (!window.state || window.state.view !== "customer") return;
+          var activeEl = document.activeElement;
+          if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT")) return;
+          var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+          var list = getSortedActivePromoAds(db);
+          if (list.length > 1) {
+            pauseAllTopSliderVideos();
+            window.__STAMPRIVO_TOP_AD_IDX__ = ((window.__STAMPRIVO_TOP_AD_IDX__ || 0) + 1) % list.length;
+            var stripEl = document.getElementById("stamprivoTopAdSliderCard");
+            if (stripEl && typeof renderApp === "function") {
+              renderApp();
+            }
+          }
+        } catch (e) {}
+      }, 4500);
+    }
+
+    window.renderTopCustomerAdSlider = function(db, shop) {
+      try {
+        var list = getSortedActivePromoAds(db);
+        if (!list.length) return "";
+        var idx = Math.max(0, Math.min(list.length - 1, Number(window.__STAMPRIVO_TOP_AD_IDX__ || 0)));
+        window.__STAMPRIVO_TOP_AD_IDX__ = idx;
+        var cur = list[idx];
+        var title = cur.title || "Special Partner Offer";
+        var areaBadge = cur.area_tag ? cur.area_tag : (shop && shop.district ? shop.district : "PARTNER DEAL");
+        var sub = cur.subtitle || (areaBadge + " • Sponsored Cross-Promo");
+        var ctaText = cur.ctaText || cur.cta_text || "Claim";
+        var ctaUrl = cur.ctaUrl || cur.cta_url || "https://wa.me/917013094056";
+        var mUrl = cur.mediaUrl || cur.media_url || "";
+        var mType = cur.mediaType || cur.media_type || (mUrl ? (/\.(mp4|webm|ogg)(\?|$)/i.test(mUrl) ? "video" : "image") : "");
+        var clicksCnt = Number(cur.clicks || 0);
+
+        var thumbHtml = "";
+        if (mUrl && mType === "image") {
+          thumbHtml = `<img src="${esc(mUrl)}" alt="${esc(title)}" style="width:52px; height:52px; border-radius:10px; object-fit:cover; border:1.5px solid #d97706; flex-shrink:0;" loading="lazy" />`;
+        } else if (mUrl && mType === "video") {
+          thumbHtml = `<div style="position:relative; width:84px; height:54px; border-radius:10px; overflow:hidden; background:#0f172a; border:1.5px solid #d97706; flex-shrink:0;">
+            <video src="${esc(mUrl)}" muted playsinline loop preload="metadata" onplay="if(typeof trackBannerClick==='function') trackBannerClick('${esc(cur.id)}');" style="width:100%; height:100%; object-fit:cover; display:block;"></video>
+          </div>`;
+        }
+
+        var dotsHtml = list.length > 1
+          ? `<div style="display:flex; justify-content:center; gap:5px; margin-top:7px;">` +
+              list.map(function(_, i) {
+                var activeDot = i === idx;
+                return `<button type="button" onclick="jumpTopPromoAd(${i})" aria-label="Ad ${i + 1}" style="width:${activeDot ? '16px' : '7px'}; height:7px; padding:0; border:none; border-radius:999px; cursor:pointer; background:${activeDot ? '#0f172a' : 'rgba(120,53,15,0.35)'};"></button>`;
+              }).join("") +
+            `</div>`
+          : "";
+
+        return `
+          <div id="stamprivoTopAdSliderCard" class="promo-banner" style="flex-direction:column; align-items:stretch; padding:10px 12px; margin-bottom:10px;" onmouseenter="window.__STAMPRIVO_TOP_AD_PAUSED__=true;" onmouseleave="window.__STAMPRIVO_TOP_AD_PAUSED__=false;" ontouchstart="window.__STAMPRIVO_TOP_AD_PAUSED__=true;" ontouchend="window.__STAMPRIVO_TOP_AD_PAUSED__=false;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <span style="font-size:10px; font-weight:900; color:#78350f; letter-spacing:0.3px;">📢 TOP ADS (${idx + 1}/${list.length})</span>
+                <span class="badge badge-gold" style="font-size:9px; padding:2px 6px;">${esc(areaBadge)}</span>
+                ${mType === "video" ? `<span class="badge badge-blue" style="font-size:9px; padding:2px 6px;">VIDEO</span>` : ""}
+                <span style="font-size:10px; font-weight:700; color:#78350f;">👆 ${clicksCnt}</span>
+              </div>
+              <div style="display:flex; gap:4px; align-items:center;">
+                <button type="button" class="btn-sm btn-outline" style="padding:2px 6px; font-size:10.5px;" onclick="toggleTopAdAutoRotate()">${window.__STAMPRIVO_TOP_AD_PAUSED__ ? '▶ Auto' : '⏸ Pause'}</button>
+                ${list.length > 1 ? `
+                  <button type="button" class="btn-sm btn-outline" style="padding:2px 7px; font-size:11px;" onclick="stepTopPromoAd(-1)">‹</button>
+                  <button type="button" class="btn-sm btn-outline" style="padding:2px 7px; font-size:11px;" onclick="stepTopPromoAd(1)">›</button>
+                ` : ""}
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                ${thumbHtml}
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px; font-weight:800; color:#0f172a; line-height:1.25;">${esc(title)}</div>
+                  ${sub ? `<div style="font-size:10.5px; color:#78350f; margin-top:2px; line-height:1.25;">${esc(sub)}</div>` : ""}
+                </div>
+              </div>
+              <a href="${esc(ctaUrl)}" target="_blank" rel="noopener noreferrer" onclick="trackBannerClick('${esc(cur.id)}')" class="btn-sm btn-dark" style="text-decoration:none; white-space:nowrap; flex-shrink:0;">${esc(ctaText)}</a>
+            </div>
+            ${(mUrl && mType === "video") ? `
+              <div style="margin-top:7px; border-radius:10px; overflow:hidden; background:#0f172a; border:1px solid rgba(15,23,42,0.2);">
+                <video src="${esc(mUrl)}" controls playsinline muted loop preload="metadata" onplay="if(typeof trackBannerClick==='function') trackBannerClick('${esc(cur.id)}');" style="width:100%; max-height:175px; display:block; object-fit:cover;"></video>
+              </div>
+            ` : ""}
+            <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
+              <button type="button" class="btn-sm btn-outline" style="padding:2px 8px; font-size:10.5px;" data-u="${esc(ctaUrl)}" data-t="${esc(title)}" onclick="copyTopPromoAdLink(this.getAttribute('data-u'), this.getAttribute('data-t'))">📋 Copy Link</button>
+              <button type="button" class="btn-sm btn-success" style="padding:2px 8px; font-size:10.5px;" data-u="${esc(ctaUrl)}" data-t="${esc(title)}" onclick="shareTopPromoAdWhatsApp(this.getAttribute('data-t'), this.getAttribute('data-u'))">📲 WA Share</button>
+            </div>
+            ${dotsHtml}
+          </div>
+        `;
+      } catch (e) {
+        return "";
+      }
+    };
+
     function renderCustomer(db, shop) {
       const cust = db.customers.find(function(c) { return c.id === state.customerId; }) || null;
       const menu = db.menus[shop.id] || [];
@@ -7779,7 +8012,7 @@
       const activeBanners = (db.banners || []).filter(function(b) { return b && b.active !== false; });
       const customOffersHtml = (typeof window.renderCustomerCustomOffersSection === 'function') ? window.renderCustomerCustomOffersSection(shop) : '';
 
-      let out = `
+      let out = `${(typeof window.renderTopCustomerAdSlider === "function") ? window.renderTopCustomerAdSlider(db, shop) : ""}` + `
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span class="badge ${shop.active?"badge-green":"badge-red"}">${shop.active?"ACTIVE":"DEACTIVE"}</span>
@@ -7974,7 +8207,7 @@
         out += `
           <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <div><strong>${esc(cust.name)}</strong> ${window.getCustomerOccasionBadges(cust).map(function(ob){ return `<span class="badge badge-gold" style="margin-left:3px;">${esc(ob)}</span>`; }).join("")}<br/><span class="muted">📱 ${esc(cust.phone)}</span></div>
+              <div><strong>${esc(cust.name)}</strong> ${window.getCustomerOccasionBadges(cust).map(function(ob){ return `<span class="badge badge-gold" style="margin-left:3px;">${esc(ob)}</span>`; }).join("")}${(cust.bday || cust.anniversary) ? `<div style="font-size:10.5px; color:#b45309; font-weight:700; margin-top:2px;">🎉 Special Occasion Member — Ask at counter for bonus stamps!</div>` : ""}<br/><span class="muted">📱 ${esc(cust.phone)}</span></div>
               <button type="button" class="btn-sm btn-outline" onclick="state.customerId=null;renderApp();">Switch</button>
             </div>
             <div class="kpi-grid-3" style="margin-top:10px;">
