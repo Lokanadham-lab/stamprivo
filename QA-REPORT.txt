@@ -1,0 +1,22 @@
+STAMPRIVO FINAL REVIEW — 17 Dec 2026
+
+Package source: supplied stamprivo-fixed-render-and-offers.zip (index.html only)
+
+Checks performed:
+- JavaScript syntax check with Node.js: PASS
+- HTML parser structural read: PASS
+- Confirmed app includes Customer, Owner/POS, Executive and Admin views.
+- Reviewed custom shop offer save, active/hidden toggle, customer display, delete and WhatsApp broadcast flows.
+
+Corrections applied:
+- Replaced timer-based mass opening of WhatsApp tabs (commonly blocked by mobile browsers) with a user-initiated one-customer-at-a-time queue.
+- Queue index advances only after a WhatsApp tab is successfully opened.
+- Prevented invalid shop/offer IDs from falling back to the first shop/offer.
+- Added visible error feedback for failed WhatsApp actions.
+- Re-render owner panel after deleting an offer.
+
+Important limitations:
+- Full interactive browser testing could not be completed in this environment.
+- ZIP supplied only index.html; icon.svg, logo.png and manifest.json are referenced by the page but were not included in the supplied ZIP. Preserve/add those assets in the website root if they are part of the existing deployment.
+- WhatsApp links open chats; the app cannot silently send messages. The user must review/send each message in WhatsApp. Bulk messaging should follow WhatsApp policies and customer consent requirements.
+- Cloud sync and live external integrations require testing with the user's actual backend credentials and deployed environment.
