@@ -2741,31 +2741,8 @@
     window.buildInlineSvgQrDataUrl = function(textVal, sizePx) {
       try {
         var sz = Number(sizePx || 160);
-        var s = String(textVal || "STAMPRIVO");
-        var hash = 2166136261;
-        for (var i = 0; i < s.length; i++) {
-          hash ^= s.charCodeAt(i);
-          hash = Math.imul(hash, 16777619);
-        }
-        var grid = 9;
-        var cell = Math.floor((sz - 24) / grid);
-        var offset = Math.floor((sz - cell * grid) / 2);
-        var rects = [];
-        for (var r = 0; r < grid; r++) {
-          for (var c = 0; c < grid; c++) {
-            var isFinder = (r < 2 && c < 2) || (r < 2 && c >= grid - 2) || (r >= grid - 2 && c < 2);
-            var on = isFinder ? true : ((((Math.abs(hash + r * 31 + c * 17) % 5)) < 2));
-            if (on) {
-              var fill = isFinder ? "#1d4ed8" : "#0f172a";
-              rects.push('<rect x="' + (offset + c * cell) + '" y="' + (offset + r * cell) + '" width="' + (cell - 1) + '" height="' + (cell - 1) + '" rx="2" fill="' + fill + '"/>');
-            }
-          }
-        }
-        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + sz + '" height="' + sz + '" viewBox="0 0 ' + sz + ' ' + sz + '">' +
-          '<rect width="' + sz + '" height="' + sz + '" rx="12" fill="#ffffff"/>' +
-          rects.join("") +
-          '</svg>';
-        return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+        var qrApiUrl = "https://api.qrserver.com/v1/create-qr-code/?size=" + sz + "x" + sz + "&margin=4&color=0f172a&bgcolor=ffffff&data=" + encodeURIComponent(String(textVal || "STAMPRIVO"));
+        return qrApiUrl;
       } catch (e) {
         return "";
       }
@@ -2785,15 +2762,30 @@
 
     function buildPseudoQrHtml(codeText, sizePx) {
       const sz = Number(sizePx || 148);
-      const dataUrl = (typeof window.buildInlineSvgQrDataUrl === "function")
-        ? window.buildInlineSvgQrDataUrl(String(codeText || "STAMPRIVO"), sz)
-        : "";
-      if (dataUrl) {
-        return `<div style="display:inline-block; line-height:0;" title="Local Offline QR">
-          <img src="${dataUrl}" alt="Local QR" width="${sz}" height="${sz}" style="display:block; border-radius:8px; border:1px solid #cbd5e1;" />
-        </div>`;
+      let hash = 0;
+      for (let i = 0; i < codeText.length; i++) hash = ((hash << 5) - hash) + codeText.charCodeAt(i);
+      let cells = "";
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          const isTopLeft = r < 2 && c < 2;
+          const isTopRight = r < 2 && c > 4;
+          const isBottomLeft = r > 4 && c < 2;
+          if (isTopLeft || isTopRight || isBottomLeft) {
+            const isCore = (r === 0 && c === 0) || (r === 0 && c === 6) || (r === 6 && c === 0);
+            cells += `<div class="qr-cell on" style="background:${isCore ? "#d97706" : "#1d4ed8"}; border-radius:2px;"></div>`;
+          } else {
+            const mirrorC = c > 3 ? 6 - c : c;
+            const bit = ((Math.abs(hash + r * 13 + mirrorC * 7) % 3) !== 0);
+            cells += `<div class="qr-cell ${bit ? "on" : ""}" style="${bit ? "background:#0f172a; border-radius:2px;" : ""}"></div>`;
+          }
+        }
       }
-      return `<div class="qr-matrix" style="border:1.5px solid #f59e0b; padding:6px; font-size:10px; font-weight:800;">${esc(String(codeText || "").slice(0, 18))}</div>`;
+      const fallbackMatrix = `<div class="qr-matrix" style="display:none; border:1.5px solid #f59e0b; box-shadow:inset 0 0 0 1px #e2e8f0;">${cells}</div>`;
+      const qrApiUrl = "https://api.qrserver.com/v1/create-qr-code/?size=" + sz + "x" + sz + "&margin=4&color=0f172a&bgcolor=ffffff&data=" + encodeURIComponent(codeText);
+      return `<div style="display:inline-block; line-height:0;">
+        <img src="${esc(qrApiUrl)}" alt="Scannable QR" width="${sz}" height="${sz}" style="display:block; border-radius:8px;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-grid';" />
+        ${fallbackMatrix}
+      </div>`;
     }
 
     function normalizeDistrictName(d) {
@@ -5286,7 +5278,7 @@
       const cfg = getStickerCfg(s);
       const baseHref = (window.location.href || "").split("?")[0];
       const shopLink = baseHref + "?shop=" + encodeURIComponent(s.slug || s.id) + "&qr=" + encodeURIComponent(s.qr_code || "");
-      const qrImgUrl = (typeof window.buildInlineSvgQrDataUrl === "function" ? window.buildInlineSvgQrDataUrl(shopLink, 280) : "") || ("https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=6&color=0f172a&bgcolor=ffffff&data=" + encodeURIComponent(shopLink));
+      const qrImgUrl = "https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=6&color=0f172a&bgcolor=ffffff&data=" + encodeURIComponent(shopLink);
       const cleanArea = formatCleanAreaLabel(s.village_area, s.district);
       const pUrl = (cfg.showPhoto && s.photo_url) ? s.photo_url : "";
       const pType = s.photo_type || "Owner Photo";
