@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Role PIN Lock, Owner & Cashier PIN Control</title>
+  <title>Stamprivo — Separate Role Logins (Owner, Cashier, Executive, Admin, COM)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -7774,14 +7774,28 @@
 
     function renderCounter(db, shop) {
       if (!state.counterRole) {
+        var loginMode = state.counterLoginMode || "OWNER";
         return `
           <div class="card">
             <h3>🔐 ${t("ownerTitle")}</h3>
-            <p class="muted">మీ షాపు Owner PIN లేదా Cashier PIN ఎంటర్ చేసి లాగిన్ అవ్వండి.</p>
-            <form onsubmit="loginCounter(event)">
-              <input id="cntPin" type="password" placeholder="Enter Owner or Cashier PIN" maxlength="6" required />
-              <button class="btn btn-primary" type="submit">Unlock Counter</button>
-            </form>
+            <p class="muted">ఎవరి లాగిన్ వారికి వేరుగా ఉంటుంది — Owner అయితే Owner PIN, Cashier అయితే Cashier PIN తో లాగిన్ అవ్వండి.</p>
+            <div class="row" style="margin-bottom:10px;">
+              <button type="button" class="btn ${loginMode==="OWNER"?"btn-dark":"btn-outline"}" onclick="state.counterLoginMode='OWNER';renderApp();">👑 Owner Login</button>
+              <button type="button" class="btn ${loginMode==="CASHIER"?"btn-primary":"btn-outline"}" onclick="state.counterLoginMode='CASHIER';renderApp();">🧾 Cashier Login</button>
+            </div>
+            ${loginMode === "OWNER" ? `
+              <form onsubmit="loginCounterRoleSpecific(event, 'OWNER')">
+                <label>👑 Shop Owner PIN</label>
+                <input id="cntOwnerPin" type="password" placeholder="Enter Shop Owner PIN" maxlength="8" required />
+                <button class="btn btn-dark" type="submit">🔓 Unlock Owner Panel</button>
+              </form>
+            ` : `
+              <form onsubmit="loginCounterRoleSpecific(event, 'CASHIER')">
+                <label>🧾 Cashier PIN</label>
+                <input id="cntCashierPin" type="password" placeholder="Enter Cashier PIN" maxlength="8" required />
+                <button class="btn btn-primary" type="submit">🔓 Unlock Cashier POS</button>
+              </form>
+            `}
           </div>
         `;
       }
@@ -8773,14 +8787,28 @@
 
     function renderAdmin(db) {
       if (!state.adminRole) {
+        var admMode = state.adminLoginMode || "MASTER_ADMIN";
         return `
           <div class="card">
             <h3>🛡️ ${t("adminTitle")}</h3>
-            <p class="muted">మీ Master Admin Passkey లేదా Central Operating Manager PIN ఎంటర్ చేయండి.</p>
-            <form onsubmit="loginAdminOrCom(event)">
-              <input id="admKeyInput" type="password" placeholder="Enter Master Passkey or COM PIN" required />
-              <button class="btn btn-danger" type="submit">Access Central Command</button>
-            </form>
+            <p class="muted">Master Admin మరియు Central Operating Manager (COM) లకు వేరువేరు లాగిన్ పాస్‌కీలు/PIN లు ఉంటాయి.</p>
+            <div class="row" style="margin-bottom:10px;">
+              <button type="button" class="btn ${admMode==="MASTER_ADMIN"?"btn-danger":"btn-outline"}" onclick="state.adminLoginMode='MASTER_ADMIN';renderApp();">🛡️ Master Admin Login</button>
+              <button type="button" class="btn ${admMode==="COM"?"btn-dark":"btn-outline"}" onclick="state.adminLoginMode='COM';renderApp();">📊 COM Login</button>
+            </div>
+            ${admMode === "MASTER_ADMIN" ? `
+              <form onsubmit="loginAdminRoleSpecific(event, 'MASTER_ADMIN')">
+                <label>🛡️ Master Admin Passkey</label>
+                <input id="admMasterPasskeyInp" type="password" placeholder="Enter Master Admin Passkey" required />
+                <button class="btn btn-danger" type="submit">🛡️ Login Master Admin</button>
+              </form>
+            ` : `
+              <form onsubmit="loginAdminRoleSpecific(event, 'COM')">
+                <label>📊 Central Operating Manager (COM) PIN</label>
+                <input id="admComPinInp" type="password" placeholder="Enter COM PIN" required />
+                <button class="btn btn-dark" type="submit">📊 Login Operating Manager</button>
+              </form>
+            `}
           </div>
         `;
       }
@@ -9331,6 +9359,81 @@
         } catch (eRest) {}
       };
     })();
+
+    window.loginCounterRoleSpecific = function(e, expectedRole) {
+      if (e && e.preventDefault) e.preventDefault();
+      var db = getDB();
+      var shop = db.shops.find(function(s) { return s.id === state.activeShopId; }) || db.shops[0];
+      if (!shop) return;
+      if (shop.active === false) {
+        notify("⛔ ఈ షాపు ప్రస్తుతం Deactive స్థితిలో ఉంది.");
+        return;
+      }
+      if (expectedRole === "OWNER") {
+        var oInp = document.getElementById("cntOwnerPin");
+        var oPin = String((oInp && oInp.value) || "").trim();
+        var ownPin = String(shop.owner_pin || "1234").trim();
+        if (oPin === ownPin) {
+          state.counterRole = "OWNER";
+          state.activeCashierId = "OWNER";
+          state.activeCashierName = "Shop Owner";
+          state.editingProfileShopId = null;
+          notify("🔓 Owner Panel Unlocked!");
+        } else {
+          notify("❌ తప్పు Owner PIN! దయచేసి సరైన Shop Owner PIN ఎంటర్ చేయండి.");
+        }
+        return;
+      }
+      if (expectedRole === "CASHIER") {
+        var cInp = document.getElementById("cntCashierPin");
+        var cPin = String((cInp && cInp.value) || "").trim();
+        var cashiers = window.ensureShopCashierRegistry(shop);
+        var matchedCashier = cashiers.find(function(c) {
+          return c && c.active !== false && String(c.pin || "").trim() === cPin;
+        });
+        if (!matchedCashier && String(shop.cashier_pin || "2222").trim() === cPin) {
+          matchedCashier = cashiers.find(function(c) { return c && c.active !== false; }) || cashiers[0];
+        }
+        if (matchedCashier) {
+          if (matchedCashier.active === false) {
+            notify("⛔ ఈ క్యాషియర్ ID (" + matchedCashier.id + ") Disabled లో ఉంది.");
+            return;
+          }
+          state.counterRole = "CASHIER";
+          state.activeCashierId = matchedCashier.id;
+          state.activeCashierName = matchedCashier.name;
+          notify("🔓 " + matchedCashier.id + " (" + matchedCashier.name + ") Cashier POS Unlocked!");
+        } else {
+          notify("❌ తప్పు Cashier PIN! దయచేసి సరైన Cashier PIN ఎంటర్ చేయండి.");
+        }
+      }
+    };
+
+    window.loginAdminRoleSpecific = function(e, expectedAdmRole) {
+      if (e && e.preventDefault) e.preventDefault();
+      var db = getDB();
+      if (expectedAdmRole === "MASTER_ADMIN") {
+        var mInp = document.getElementById("admMasterPasskeyInp");
+        var mVal = String((mInp && mInp.value) || "").trim();
+        if (mVal === String(db.security.masterPasskey || "lds2026").trim()) {
+          state.adminRole = "MASTER_ADMIN";
+          notify("🛡️ Master Admin Panel Unlocked!");
+        } else {
+          notify("❌ తప్పు Master Admin Passkey!");
+        }
+        return;
+      }
+      if (expectedAdmRole === "COM") {
+        var cInp = document.getElementById("admComPinInp");
+        var cVal = String((cInp && cInp.value) || "").trim();
+        if (cVal === String(db.security.comPin || "9999").trim()) {
+          state.adminRole = "COM";
+          notify("📊 Central Operating Manager Panel Unlocked!");
+        } else {
+          notify("❌ తప్పు COM PIN!");
+        }
+      }
+    };
 
     function __stamprivoSafeBootRender() {
       try {
