@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — SMS & Print Receipt for All Phones</title>
+  <title>Stamprivo — Auto Menu Image & Short Description Generator</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4754,13 +4754,45 @@
       notify("⚙️ షాపు ఆఫర్లు & PIN సెట్టింగ్స్ అప్‌డేట్ అయ్యాయి!");
     }
 
+    
+    window.buildAutoMenuDescription = function(itemName, catName) {
+      var n = String(itemName || "").trim();
+      var c = String(catName || "").trim();
+      if (!n) return "";
+      var lower = n.toLowerCase();
+      if (/idli/.test(lower)) return "Soft steamed idlis served hot with flavorful sambar and fresh chutney.";
+      if (/dosa/.test(lower)) return "Crispy golden dosa cooked fresh with savory accompaniments and chutneys.";
+      if (/pesarattu|upma/.test(lower)) return "Traditional Andhra specialty prepared fresh with wholesome ingredients.";
+      if (/coffee|tea|chai/.test(lower)) return "Freshly brewed hot beverage made for a refreshing break.";
+      if (/biryani|rice|meals|thali/.test(lower)) return "Hearty, freshly cooked meal served with classic side accompaniments.";
+      if (/juice|shake|lassi|drink/.test(lower)) return "Chilled, refreshing drink prepared fresh to order.";
+      if (/samosa|puff|bajji|snack|burger|pizza/.test(lower)) return "Crispy, freshly made snack ideal for tea-time or quick bites.";
+      if (/sweet|laddu|cake|ice/.test(lower)) return "Delicious sweet treat crafted with rich traditional flavors.";
+      return "Freshly prepared " + (c ? (c + " ") : "") + "item '" + n + "' available at the store.";
+    };
+
+    window.autoFillMenuDescOnName = function(nameVal) {
+      try {
+        var descEl = document.getElementById("mItemDesc");
+        var catEl = document.getElementById("mItemCat");
+        if (!descEl) return;
+        var curDesc = String(descEl.value || "").trim();
+        if (!curDesc || descEl.getAttribute("data-auto-generated") === "1") {
+          var gen = window.buildAutoMenuDescription(nameVal, catEl ? catEl.value : "");
+          descEl.value = gen;
+          descEl.setAttribute("data-auto-generated", "1");
+        }
+      } catch (e) {}
+    };
+
     function saveMenuItem(e) {
       e.preventDefault();
       const name = (document.getElementById("mItemName").value || "").trim();
       const price = Number(document.getElementById("mItemPrice").value || 0);
       const cat = (document.getElementById("mItemCat").value || "General").trim();
       const unitLabel = ((document.getElementById("mItemUnit") && document.getElementById("mItemUnit").value) || "").trim();
-      const desc = ((document.getElementById("mItemDesc") && document.getElementById("mItemDesc").value) || "").trim();
+      const rawDescInp = ((document.getElementById("mItemDesc") && document.getElementById("mItemDesc").value) || "").trim();
+      const desc = rawDescInp || window.buildAutoMenuDescription(name, cat);
       const photoUrlInp = ((document.getElementById("mItemPhotoUrl") && document.getElementById("mItemPhotoUrl").value) || "").trim();
       const finalPhoto = state.draftMenuPhotoData || photoUrlInp || buildAutoMenuSvgDataUrl(name, cat);
       if (!name || price <= 0) return;
@@ -8187,7 +8219,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
           </div>
           <form onsubmit="saveMenuItem(event)">
             <div class="row">
-              <input id="mItemName" type="text" placeholder="Item Name" required />
+              <input id="mItemName" type="text" oninput="window.autoFillMenuDescOnName(this.value)" placeholder="Item Name" required />
               <input id="mItemPrice" type="number" placeholder="Price ₹" required />
             </div>
             <div class="row">
