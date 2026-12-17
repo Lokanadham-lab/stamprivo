@@ -2122,6 +2122,43 @@
     }
 
     const LIVE_PERSIST_KEY = "stamprivo_live_state_v53";
+    // Keep custom offers in a small, separate storage record so large app data
+    // or a stale cloud response cannot silently erase them on refresh.
+    const CUSTOM_OFFERS_PERSIST_KEY = "stamprivo_custom_offers_v1";
+    function readPersistedCustomOffers() {
+      try {
+        var raw = localStorage.getItem(CUSTOM_OFFERS_PERSIST_KEY);
+        var parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (err) { return {}; }
+    }
+    function persistCustomOffersForShop(shop) {
+      if (!shop || !shop.id) throw new Error("Shop ID దొరకలేదు");
+      var all = readPersistedCustomOffers();
+      all[String(shop.id)] = Array.isArray(shop.custom_offers) ? shop.custom_offers : [];
+      var raw = JSON.stringify(all);
+      try {
+        localStorage.setItem(CUSTOM_OFFERS_PERSIST_KEY, raw);
+        if (localStorage.getItem(CUSTOM_OFFERS_PERSIST_KEY) !== raw) throw new Error("Storage verify failed");
+      } catch (err) {
+        throw new Error("Browser Storageలో Offer Save కాలేదు. Storage space/permission తనిఖీ చేయండి.");
+      }
+      return true;
+    }
+    function restorePersistedCustomOffers(db) {
+      if (!db || !Array.isArray(db.shops)) return;
+      var all = readPersistedCustomOffers();
+      db.shops.forEach(function(shop) {
+        if (!shop || !shop.id || !Array.isArray(all[String(shop.id)])) return;
+        var saved = all[String(shop.id)];
+        var cloud = Array.isArray(shop.custom_offers) ? shop.custom_offers : [];
+        var byId = {};
+        cloud.forEach(function(o) { if (o && o.id) byId[String(o.id)] = o; });
+        saved.forEach(function(o) { if (o && o.id) byId[String(o.id)] = Object.assign({}, byId[String(o.id)] || {}, o); });
+        shop.custom_offers = Object.keys(byId).map(function(k) { return byId[k]; }).sort(function(a,b) { return String(b.id || "").localeCompare(String(a.id || "")); });
+      });
+    }
+
 
 
 const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
@@ -2358,7 +2395,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
 
     
     // --- STAMPRIVO v117 SECURITY HARDENING & CACHE-BUSTING ---
-    window.STAMPRIVO_APP_VERSION = "v118";
+    window.STAMPRIVO_APP_VERSION = "v117";
 
     window.isDefaultWeakPin = function(pinVal) {
       var p = String(pinVal || "").trim();
@@ -2405,11 +2442,13 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       applyShopUpiOverrides(db);
       applyMenusOverride(db);
       applyBannersOverride(db);
+      restorePersistedCustomOffers(db);
       return db;
     }
 
     function saveDB(db) {
       window.__STAMPRIVO_CLOUD_DB__ = db;
+      try { restorePersistedCustomOffers(db); } catch (offerRestoreError) {}
       try {
         saveMenusOverride(db);
         saveBannersOverride(db);
@@ -2662,12 +2701,18 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
               if (!cs || !cs.id) return;
               const prevLocal = existingMap[cs.id] || (cs.qr_code ? existingByQr[String(cs.qr_code).trim().toUpperCase()] : null) || {};
               var localIsNewer = Number(prevLocal.updated_at_ts || 0) > 0;
+              const localOffers = Array.isArray(prevLocal.custom_offers) ? prevLocal.custom_offers : [];
+              const cloudOffers = Array.isArray(cs.custom_offers) ? cs.custom_offers : [];
+              const offersById = {};
+              cloudOffers.concat(localOffers).forEach(function(o) { if (o && o.id) offersById[String(o.id)] = o; });
+              const mergedOffers = Object.keys(offersById).map(function(k) { return offersById[k]; });
               const combined = localIsNewer
-                ? Object.assign({}, cs, prevLocal, {
+                ? Object.assign({}, cs, prevLocal, { custom_offers: mergedOffers,
                     active: typeof cs.active === "boolean" ? cs.active : (prevLocal.active !== false),
                     cashiers: Array.isArray(prevLocal.cashiers) && prevLocal.cashiers.length ? prevLocal.cashiers : cs.cashiers
                   })
                 : Object.assign({}, prevLocal, cs, {
+                    custom_offers: mergedOffers,
                     cashiers: Array.isArray(prevLocal.cashiers) && prevLocal.cashiers.length ? prevLocal.cashiers : cs.cashiers,
                     open_hours: cs.open_hours || prevLocal.open_hours || "",
                     is_open: typeof prevLocal.is_open === "boolean" ? prevLocal.is_open : true,
@@ -2684,19 +2729,6 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
                     fee_amount: Number(cs.fee_amount || prevLocal.fee_amount || 0),
                     active: typeof cs.active === "boolean" ? cs.active : (prevLocal.active !== false)
                   });
-              // Never let an older cloud snapshot erase locally saved offers during refresh.
-              // If local data is newer, retain it exactly; otherwise merge both lists by offer id.
-              var localOffers = Array.isArray(prevLocal.custom_offers) ? prevLocal.custom_offers : [];
-              var cloudOffers = Array.isArray(cs.custom_offers) ? cs.custom_offers : [];
-              if (localIsNewer) {
-                combined.custom_offers = localOffers;
-              } else {
-                var offerMap = {};
-                cloudOffers.concat(localOffers).forEach(function(offer) {
-                  if (offer && offer.id) offerMap[String(offer.id)] = offer;
-                });
-                combined.custom_offers = Object.keys(offerMap).map(function(id) { return offerMap[id]; });
-              }
               mergedList.push(combined);
               seenIds[combined.id] = true;
             });
@@ -7482,17 +7514,13 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         };
         offers.unshift(newOffer);
         shop.custom_offers = offers;
-        shop.updated_at_ts = Date.now();
+        persistCustomOffersForShop(shop);
         saveDB(db);
 
         var persisted = false;
         try {
-          var raw = localStorage.getItem(LIVE_PERSIST_KEY);
-          if (raw) {
-            var checkDb = JSON.parse(raw);
-            var checkShop = (checkDb.shops || []).find(function(x) { return x && String(x.id) === String(shop.id); });
-            persisted = !!(checkShop && Array.isArray(checkShop.custom_offers) && checkShop.custom_offers.some(function(o) { return o && o.id === newOffer.id; }));
-          }
+          var savedOffers = readPersistedCustomOffers()[String(shop.id)] || [];
+          persisted = savedOffers.some(function(o) { return o && o.id === newOffer.id; });
         } catch (storageCheckError) {}
         if (!persisted) {
           notify("⚠️ Offer ఈ సెషన్‌లో జోడించబడింది, కానీ ఫోన్‌లో శాశ్వతంగా Save కాలేదు. Browser storage permission/space తనిఖీ చేయండి.");
@@ -7521,7 +7549,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         var it = offers.find(function(o) { return o && o.id === offerId; });
         if (!it) return;
         it.active = it.active === false ? true : false;
-        shop.updated_at_ts = Date.now();
+        persistCustomOffersForShop(shop);
         saveDB(db);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         renderApp();
@@ -7534,7 +7562,7 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
         if (!shop) return;
         shop.custom_offers = window.ensureShopCustomOffers(shop).filter(function(o) { return o && o.id !== offerId; });
-        shop.updated_at_ts = Date.now();
+        persistCustomOffersForShop(shop);
         saveDB(db);
         if (typeof syncUpsert === "function") syncUpsert("shops", shop);
         notify("🗑️ ఆఫర్ తొలగించబడింది.");
