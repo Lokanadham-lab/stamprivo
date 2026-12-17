@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Full Features Suite (All Panels Upgraded)</title>
+  <title>Stamprivo — Full Features Suite (Blank Screen Fix)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -7869,8 +7869,7 @@
 
     window.shareTopPromoAdWhatsApp = function(titleTxt, urlTxt) {
       try {
-        var msg = "🔥 *" + String(titleTxt || "Special Offer") + "*
-🔗 " + String(urlTxt || "");
+        var msg = "🔥 *" + String(titleTxt || "Special Offer") + "*\n🔗 " + String(urlTxt || "");
         window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
       } catch (e) {}
     };
