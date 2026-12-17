@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Full Features Suite (Blank Screen Fix)</title>
+  <title>Stamprivo — All-Panels Automation & All-India Geo-Ads Suite</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -48,7 +48,7 @@
     }
     .container { max-width: 580px; margin: 12px auto; padding: 0 12px; }
     .card {
-      background: var(--card); border-radius: 16px; padding: 15px; margin-bottom: 13px;
+      background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 11px;
       box-shadow: 0 4px 16px rgba(15,23,42,0.06); border: 1px solid var(--border);
     }
     .promo-banner {
@@ -456,6 +456,49 @@
         if (typeof renderApp === "function") renderApp();
       } catch (e) {}
     };
+
+    window.computePromoAdDistanceKm = function(ad) {
+      try {
+        if (!ad) return null;
+        var cLat = parseFloat(ad.center_lat || "");
+        var cLng = parseFloat(ad.center_lng || "");
+        if (isNaN(cLat) || isNaN(cLng)) return null;
+        if (!window.state || !window.state.custGpsLat || !window.state.custGpsLng) return null;
+        if (typeof calcDistanceKm !== "function") return null;
+        var d = calcDistanceKm(
+          parseFloat(window.state.custGpsLat),
+          parseFloat(window.state.custGpsLng),
+          cLat,
+          cLng
+        );
+        return isNaN(d) ? null : d;
+      } catch (e) {
+        return null;
+      }
+    };
+
+    window.configureAllIndiaAdCampaign = function(adId, opts) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var list = (db && Array.isArray(db.banners)) ? db.banners : [];
+        var ad = list.find(function(b) { return b && b.id === adId; }) || list[0];
+        if (!ad || !opts) return null;
+        if (typeof window.setPromoAdGeoTargeting === "function") {
+          window.setPromoAdGeoTargeting(ad.id, opts);
+        }
+        if (opts.target_states !== undefined) ad.target_states = String(opts.target_states || "").trim();
+        if (opts.target_districts !== undefined) ad.target_districts = String(opts.target_districts || "").trim();
+        if (opts.target_mandals !== undefined) ad.target_mandals = String(opts.target_mandals || "").trim();
+        if (opts.target_cities !== undefined) ad.target_cities = String(opts.target_cities || "").trim();
+        if (opts.priority_boost !== undefined) ad.pinned = Boolean(opts.priority_boost);
+        if (typeof saveDB === "function") saveDB(db);
+        if (typeof renderApp === "function") renderApp();
+        return ad;
+      } catch (e) {
+        return null;
+      }
+    };
+
 
     window.addExtraMerchantUpiToShop = function(shopId) {
       return window.triggerDirectUpiPayNow(shopId);
@@ -7853,12 +7896,81 @@
       } catch (e) {}
     }
 
+
+    window.__STAMPRIVO_AD_GEO_FILTER_MODE__ = window.__STAMPRIVO_AD_GEO_FILTER_MODE__ || "SMART_GEO";
+
+    window.isPromoAdEligibleForCustomer = function(ad, shopObj) {
+      try {
+        if (!ad || ad.active === false) return false;
+        if (ad.all_india === true || String(ad.scope || "").toUpperCase() === "ALL_INDIA") {
+          return true;
+        }
+        var radKm = Number(ad.radius_km || 0);
+        var cLat = parseFloat(ad.center_lat || "");
+        var cLng = parseFloat(ad.center_lng || "");
+        if (!isNaN(cLat) && !isNaN(cLng) && radKm > 0 && window.state && window.state.custGpsLat && window.state.custGpsLng) {
+          if (typeof calcDistanceKm === "function") {
+            var distNow = calcDistanceKm(parseFloat(window.state.custGpsLat), parseFloat(window.state.custGpsLng), cLat, cLng);
+            if (!isNaN(distNow) && distNow > radKm) {
+              return false;
+            }
+          }
+        }
+        var rawLocs = String(ad.target_locations || ad.area_tag || "").trim();
+        if (!rawLocs || /^all(\s+india)?$/i.test(rawLocs)) {
+          return true;
+        }
+        var parts = rawLocs.split(/[,;|]+/).map(function(x) { return String(x || "").trim().toLowerCase(); }).filter(Boolean);
+        if (!parts.length) return true;
+        var st = window.state || {};
+        var shopArea = String((shopObj && (shopObj.village_area || "")) || "").toLowerCase();
+        var shopMandal = String((shopObj && (shopObj.mandal || "")) || "").toLowerCase();
+        var shopDist = String((shopObj && (shopObj.district || "")) || "").toLowerCase();
+        var shopState = String((shopObj && (shopObj.state || "")) || "").toLowerCase();
+        var gpsAddr = String(st.gpsAddress || "").toLowerCase();
+        var hay = [shopArea, shopMandal, shopDist, shopState, gpsAddr].filter(Boolean).join(" | ");
+        if (!hay) return true;
+        return parts.some(function(tok) {
+          return hay.indexOf(tok) !== -1 || tok.indexOf(shopDist) !== -1 || (shopMandal && tok.indexOf(shopMandal) !== -1);
+        });
+      } catch (e) {
+        return true;
+      }
+    };
+
+    window.setPromoAdGeoTargeting = function(adId, configObj) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var ad = ((db && Array.isArray(db.banners)) ? db.banners : []).find(function(b) { return b && b.id === adId; });
+        if (!ad || !configObj) return;
+        if (configObj.all_india !== undefined) ad.all_india = Boolean(configObj.all_india);
+        if (configObj.target_locations !== undefined) {
+          ad.target_locations = String(configObj.target_locations || "").trim();
+          if (!ad.area_tag && ad.target_locations) ad.area_tag = ad.target_locations.split(",")[0].trim();
+        }
+        if (configObj.radius_km !== undefined) ad.radius_km = Math.max(0, Number(configObj.radius_km || 0));
+        if (configObj.center_lat !== undefined) ad.center_lat = String(configObj.center_lat || "").trim();
+        if (configObj.center_lng !== undefined) ad.center_lng = String(configObj.center_lng || "").trim();
+        if (typeof saveDB === "function") saveDB(db);
+        if (typeof renderApp === "function") renderApp();
+      } catch (e) {}
+    };
+
     function getSortedActivePromoAds(db) {
-      var rawList = ((db && Array.isArray(db.banners)) ? db.banners : []).filter(function(b) { return b && b.active !== false; });
+      var curShop = (db && Array.isArray(db.shops) && window.state)
+        ? (db.shops.find(function(s) { return s && s.id === window.state.activeShopId; }) || db.shops[0])
+        : null;
+      var rawList = ((db && Array.isArray(db.banners)) ? db.banners : []).filter(function(b) {
+        return b && b.active !== false && window.isPromoAdEligibleForCustomer(b, curShop);
+      });
       return rawList.slice(0).sort(function(a, b) {
         var pa = (a && a.pinned) ? 1 : 0;
         var pb = (b && b.pinned) ? 1 : 0;
-        return pb - pa;
+        if (pb !== pa) return pb - pa;
+        var da = (typeof window.computePromoAdDistanceKm === "function") ? window.computePromoAdDistanceKm(a) : null;
+        var dbDist = (typeof window.computePromoAdDistanceKm === "function") ? window.computePromoAdDistanceKm(b) : null;
+        if (da !== null && dbDist !== null && da !== dbDist) return da - dbDist;
+        return 0;
       });
     }
 
@@ -7933,7 +8045,14 @@
         window.__STAMPRIVO_TOP_AD_IDX__ = idx;
         var cur = list[idx];
         var title = cur.title || "Special Partner Offer";
-        var areaBadge = cur.area_tag ? cur.area_tag : (shop && shop.district ? shop.district : "PARTNER DEAL");
+        var areaBadge = cur.all_india ? "ALL INDIA" : (cur.target_locations ? cur.target_locations : (cur.area_tag ? cur.area_tag : (shop && shop.district ? shop.district : "PARTNER DEAL")));
+        if (!cur.all_india && Number(cur.radius_km || 0) > 0) {
+          areaBadge = areaBadge + " • " + Number(cur.radius_km) + "km";
+        }
+        var __liveAdDist = (typeof window.computePromoAdDistanceKm === "function") ? window.computePromoAdDistanceKm(cur) : null;
+        if (__liveAdDist !== null && typeof formatDistanceLabel === "function") {
+          areaBadge = areaBadge + " (" + formatDistanceLabel(__liveAdDist) + ")";
+        }
         var sub = cur.subtitle || (areaBadge + " • Sponsored Cross-Promo");
         var ctaText = cur.ctaText || cur.cta_text || "Claim";
         var ctaUrl = cur.ctaUrl || cur.cta_url || "https://wa.me/917013094056";
@@ -8107,7 +8226,7 @@
         })()}
       `;
 
-      if (activeBanners.length > 0) {
+      if (activeBanners.length > 1 || (state.promoAreaFilter && state.promoAreaFilter !== "ALL")) {
         const areaChips = ["ALL", "Auto Nagar", "Gajuwaka", "Dwaraka Nagar", "MVP Colony", "Visakhapatnam"];
         const curAreaFilter = state.promoAreaFilter || "ALL";
         out += `
@@ -8127,7 +8246,8 @@
         const hay = ((b.title || "") + " " + (b.subtitle || "") + " " + (b.area_tag || "")).toLowerCase();
         return hay.indexOf(af.toLowerCase()) !== -1;
       });
-      shownBanners.forEach(function(b) {
+      const shouldRenderLowerList = (activeBanners.length > 1 || (state.promoAreaFilter && state.promoAreaFilter !== "ALL"));
+      if (shouldRenderLowerList) shownBanners.forEach(function(b) {
         const btnLabel = b.ctaText || b.cta_text || "Open";
         const linkUrl = b.ctaUrl || b.cta_url || "#";
         const mUrl = b.mediaUrl || b.media_url || "";
@@ -10575,6 +10695,329 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
           }
         }
       } catch (eSlip) {}
+    };
+
+
+    // =========================================================================
+    // STAMPRIVO COMPLETE ALL-PANEL AUTOMATION & GEO-ADS SUITE (v130)
+    // =========================================================================
+    window.STAMPRIVO_SUITE_VERSION = "v130";
+
+    window.getAllIndiaAdCampaigns = function() {
+      var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+      return (db && Array.isArray(db.banners)) ? db.banners : [];
+    };
+
+    window.pinCurrentGpsToAdForm = function(latId, lngId) {
+      try {
+        if (!navigator.geolocation) {
+          if (typeof notify === "function") notify("⚠️ ఈ బ్రౌజర్‌లో GPS సపోర్ట్ లేదు.");
+          return;
+        }
+        if (typeof notify === "function") notify("📡 ప్రస్తుత GPS లొకేషన్ డిటెక్ట్ చేస్తున్నాము...");
+        navigator.geolocation.getCurrentPosition(function(pos) {
+          var la = pos.coords.latitude.toFixed(6);
+          var ln = pos.coords.longitude.toFixed(6);
+          var elLat = document.getElementById(latId);
+          var elLng = document.getElementById(lngId);
+          if (elLat) elLat.value = la;
+          if (elLng) elLng.value = ln;
+          if (window.state) {
+            window.state.custGpsLat = la;
+            window.state.custGpsLng = ln;
+          }
+          if (typeof notify === "function") notify("📍 Center GPS Pin సెట్ అయింది: " + la + ", " + ln);
+        }, function() {
+          if (typeof notify === "function") notify("⚠️ GPS అనుమతి రాలేదు — Lat & Lng మాన్యువల్‌గా కూడా ఎంటర్ చేయవచ్చు.");
+        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+      } catch (e) {}
+    };
+
+    window.saveGeoAdFromStudio = function(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        if (!db) return;
+        db.banners = Array.isArray(db.banners) ? db.banners : [];
+
+        var g = function(id) { var el = document.getElementById(id); return el ? el.value : ""; };
+        var c = function(id) { var el = document.getElementById(id); return el ? Boolean(el.checked) : false; };
+
+        var title = String(g("geoAdTitleInp") || "").trim();
+        var sub = String(g("geoAdSubInp") || "").trim();
+        var ctaText = String(g("geoAdCtaTextInp") || "Claim Offer").trim() || "Claim Offer";
+        var ctaUrl = String(g("geoAdCtaUrlInp") || "https://wa.me/917013094056").trim() || "https://wa.me/917013094056";
+        var mediaUrl = String(g("geoAdMediaUrlInp") || "").trim();
+        var allIndia = c("geoAdAllIndiaChk");
+        var pinned = c("geoAdPinnedChk");
+        var targetLocs = String(g("geoAdTargetLocsInp") || "").trim();
+        var radiusKm = Math.max(0, Number(g("geoAdRadiusKmInp") || 0));
+        var centerLat = String(g("geoAdCenterLatInp") || "").trim();
+        var centerLng = String(g("geoAdCenterLngInp") || "").trim();
+
+        if (!title) {
+          if (typeof notify === "function") notify("⚠️ దయచేసి యాడ్ టైటిల్ (Ad Title) ఎంటర్ చేయండి.");
+          return;
+        }
+
+        var mediaType = "";
+        if (mediaUrl) {
+          mediaType = /\.(mp4|webm|ogg)(\?|$)/i.test(mediaUrl) ? "video" : "image";
+        }
+
+        var editId = (window.state && window.state.editingGeoAdId) ? window.state.editingGeoAdId : null;
+        if (editId) {
+          var existing = db.banners.find(function(b) { return b && b.id === editId; });
+          if (existing) {
+            existing.title = title;
+            existing.subtitle = sub;
+            existing.ctaText = ctaText;
+            existing.cta_text = ctaText;
+            existing.ctaUrl = ctaUrl;
+            existing.cta_url = ctaUrl;
+            existing.mediaUrl = mediaUrl;
+            existing.media_url = mediaUrl;
+            existing.mediaType = mediaType;
+            existing.media_type = mediaType;
+            existing.all_india = allIndia;
+            existing.pinned = pinned;
+            existing.target_locations = targetLocs;
+            existing.area_tag = allIndia ? "ALL INDIA" : (targetLocs ? targetLocs.split(",")[0].trim() : "Local");
+            existing.radius_km = radiusKm;
+            existing.center_lat = centerLat;
+            existing.center_lng = centerLng;
+            existing.active = true;
+            if (window.state) window.state.editingGeoAdId = null;
+            if (typeof saveDB === "function") saveDB(db);
+            if (typeof notify === "function") notify("✅ Geo-Targeted Ad అప్‌డేట్ అయింది: " + title);
+            return;
+          }
+        }
+
+        var newAd = {
+          id: "ban-" + Date.now(),
+          title: title,
+          subtitle: sub,
+          area_tag: allIndia ? "ALL INDIA" : (targetLocs ? targetLocs.split(",")[0].trim() : "Local"),
+          target_locations: targetLocs,
+          all_india: allIndia,
+          radius_km: radiusKm,
+          center_lat: centerLat,
+          center_lng: centerLng,
+          pinned: pinned,
+          ctaText: ctaText,
+          cta_text: ctaText,
+          ctaUrl: ctaUrl,
+          cta_url: ctaUrl,
+          mediaUrl: mediaUrl,
+          media_url: mediaUrl,
+          mediaType: mediaType,
+          media_type: mediaType,
+          clicks: 0,
+          active: true
+        };
+
+        db.banners.unshift(newAd);
+        if (typeof saveDB === "function") saveDB(db);
+        if (typeof notify === "function") {
+          notify("🚀 All-India Geo-Targeted Ad పబ్లిష్ అయింది (" + (allIndia ? "ALL INDIA" : (targetLocs || "Radius")) + (radiusKm > 0 ? (" • " + radiusKm + " km") : "") + ")!");
+        }
+      } catch (err) {}
+    };
+
+    window.editGeoAdInStudio = function(adId) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var ad = ((db && Array.isArray(db.banners)) ? db.banners : []).find(function(b) { return b && b.id === adId; });
+        if (!ad) return;
+        if (window.state) window.state.editingGeoAdId = ad.id;
+        if (typeof renderApp === "function") renderApp();
+        setTimeout(function() {
+          var setV = function(id, val) { var el = document.getElementById(id); if (el) el.value = val || ""; };
+          var setC = function(id, checked) { var el = document.getElementById(id); if (el) el.checked = Boolean(checked); };
+          setV("geoAdTitleInp", ad.title);
+          setV("geoAdSubInp", ad.subtitle);
+          setV("geoAdCtaTextInp", ad.ctaText || ad.cta_text || "Claim Offer");
+          setV("geoAdCtaUrlInp", ad.ctaUrl || ad.cta_url || "");
+          setV("geoAdMediaUrlInp", ad.mediaUrl || ad.media_url || "");
+          setC("geoAdAllIndiaChk", ad.all_india);
+          setC("geoAdPinnedChk", ad.pinned);
+          setV("geoAdTargetLocsInp", ad.target_locations || ad.area_tag || "");
+          setV("geoAdRadiusKmInp", ad.radius_km || "");
+          setV("geoAdCenterLatInp", ad.center_lat || "");
+          setV("geoAdCenterLngInp", ad.center_lng || "");
+        }, 50);
+      } catch (e) {}
+    };
+
+    window.renderAllIndiaGeoAdsStudioCard = function(db, shop) {
+      try {
+        var banners = (db && Array.isArray(db.banners)) ? db.banners : [];
+        var isEditing = Boolean(window.state && window.state.editingGeoAdId);
+        return `
+          <div class="card" style="background:#f8fafc; border:1.5px solid #1d4ed8; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <div>
+                <h3 style="margin:0; color:#1e3a8a;">🇮🇳 All-India Geo-Targeted Ads &amp; Radius Studio</h3>
+                <div class="muted">All-India, Multiple Locations (States/Districts/Mandals/Areas), మరియు Radius (km) ఆధారంగా యాడ్స్ రన్ చేయండి.</div>
+              </div>
+              <span class="badge badge-blue">${banners.length} Ads</span>
+            </div>
+
+            <form onsubmit="saveGeoAdFromStudio(event)">
+              <label>Ad Title / Offer Headline</label>
+              <input id="geoAdTitleInp" type="text" placeholder="e.g. Flat 25% OFF on Orders Above ₹499" required />
+
+              <label>Subtitle / Short Offer Info</label>
+              <input id="geoAdSubInp" type="text" placeholder="e.g. Valid for local & online customers • Limited time" />
+
+              <div class="row">
+                <div>
+                  <label>CTA Button Text</label>
+                  <input id="geoAdCtaTextInp" type="text" value="Claim Offer" />
+                </div>
+                <div>
+                  <label>CTA Link / WhatsApp URL</label>
+                  <input id="geoAdCtaUrlInp" type="text" placeholder="https://wa.me/917013094056" />
+                </div>
+              </div>
+
+              <label>Image / Video URL (Optional — .mp4/.webm లేదా Image URL)</label>
+              <input id="geoAdMediaUrlInp" type="text" placeholder="https://... (Image or MP4 Video URL)" />
+
+              <div class="row" style="margin-bottom:6px;">
+                <label style="display:flex; align-items:center; gap:6px; margin:0; font-weight:800; color:#0f172a;">
+                  <input id="geoAdAllIndiaChk" type="checkbox" style="width:auto; margin:0;" />
+                  <span>🇮🇳 All-India Nationwide Ad</span>
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; margin:0; font-weight:800; color:#92400e;">
+                  <input id="geoAdPinnedChk" type="checkbox" style="width:auto; margin:0;" />
+                  <span>📌 Pin Priority Top</span>
+                </label>
+              </div>
+
+              <label>Multiple Target Locations (Comma-separated: States, Districts, Mandals, Cities, Areas)</label>
+              <input id="geoAdTargetLocsInp" type="text" placeholder="e.g. Gajuwaka, Visakhapatnam, Tekkali, Srikakulam, Hyderabad" />
+
+              <div class="row">
+                <div>
+                  <label>Radius Fence (km — 0 = No Radius Cap)</label>
+                  <input id="geoAdRadiusKmInp" type="number" min="0" max="500" placeholder="e.g. 5" />
+                </div>
+                <div>
+                  <label>Center Lat</label>
+                  <input id="geoAdCenterLatInp" type="text" placeholder="17.686816" />
+                </div>
+                <div>
+                  <label>Center Lng</label>
+                  <input id="geoAdCenterLngInp" type="text" placeholder="83.218482" />
+                </div>
+              </div>
+
+              <div class="row" style="margin-bottom:8px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="pinCurrentGpsToAdForm('geoAdCenterLatInp', 'geoAdCenterLngInp')">📡 Use Current GPS as Center</button>
+                ${isEditing ? `<button type="button" class="btn btn-outline btn-sm" onclick="if(window.state) window.state.editingGeoAdId=null; renderApp();">✕ Cancel Edit</button>` : ""}
+              </div>
+
+              <button type="submit" class="btn btn-primary">${isEditing ? "💾 Update Geo-Targeted Ad" : "🚀 Publish Geo-Targeted Ad"}</button>
+            </form>
+
+            ${banners.length ? `
+              <div style="margin-top:12px; border-top:1px dashed #cbd5e1; padding-top:8px;">
+                <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:6px;">Active &amp; Scheduled Ads (${banners.length})</div>
+                ${banners.map(function(b) {
+                  var scopeTxt = b.all_india ? "ALL INDIA" : (b.target_locations || b.area_tag || "General");
+                  var radTxt = Number(b.radius_km || 0) > 0 ? (" • " + Number(b.radius_km) + " km") : "";
+                  return `
+                    <div class="mycard-item" style="background:#fff; flex-direction:column; align-items:stretch; gap:6px;">
+                      <div>
+                        <strong>${esc(b.title)}</strong>
+                        ${b.pinned ? `<span class="badge badge-gold" style="margin-left:4px;">📌 PINNED</span>` : ""}
+                        <span class="badge ${b.active !== false ? 'badge-green' : 'badge-red'}" style="margin-left:4px;">${b.active !== false ? 'ACTIVE' : 'PAUSED'}</span>
+                        <span class="badge badge-blue" style="margin-left:4px;">${esc(scopeTxt + radTxt)}</span>
+                        <span class="muted" style="margin-left:6px; font-weight:700;">👆 ${Number(b.clicks || 0)}</span>
+                      </div>
+                      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <button type="button" class="btn-sm btn-outline" onclick="editGeoAdInStudio('${esc(b.id)}')">✏️ Edit</button>
+                        <button type="button" class="btn-sm btn-outline" onclick="toggleBannerPinTop('${esc(b.id)}')">${b.pinned ? 'Unpin' : '📌 Pin'}</button>
+                        <button type="button" class="btn-sm btn-outline" onclick="toggleBanner('${esc(b.id)}')">${b.active !== false ? 'Pause' : 'Enable'}</button>
+                        <button type="button" class="btn-sm btn-danger" onclick="deletePromoBanner('${esc(b.id)}')">🗑️</button>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      } catch (e) {
+        return "";
+      }
+    };
+
+    window.runFullProjectAutomationPass = function() {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        if (!db) return;
+        if (typeof runStamprivoAutomations === "function") {
+          runStamprivoAutomations(db);
+        }
+        if (typeof ensureAllShopsHaveGoogleReviewUrl === "function") {
+          ensureAllShopsHaveGoogleReviewUrl();
+        }
+        // Ensure every menu item has a description and fallback image
+        if (db.menus && typeof db.menus === "object") {
+          Object.keys(db.menus).forEach(function(sid) {
+            var arr = db.menus[sid];
+            if (!Array.isArray(arr)) return;
+            arr.forEach(function(it) {
+              if (!it) return;
+              if (!it.desc && !it.description && typeof window.buildAutoMenuDescription === "function") {
+                it.desc = window.buildAutoMenuDescription(it.name, it.category);
+              }
+              if (!it.photo_url && !it.photoUrl && typeof buildAutoMenuSvgDataUrl === "function") {
+                it.photo_url = buildAutoMenuSvgDataUrl(it.name, it.category);
+              }
+            });
+          });
+        }
+      } catch (e) {}
+    };
+
+    var __origRenderAppV122 = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      try {
+        if (typeof window.runFullProjectAutomationPass === "function") {
+          window.runFullProjectAutomationPass();
+        }
+      } catch (eAuto) {}
+      try {
+        __origRenderAppV122();
+      } catch (eMain) {
+        var appEl = document.getElementById("app");
+        if (appEl) {
+          appEl.innerHTML = `<div class="card" style="border-color:#fca5a5; background:#fef2f2;">
+            <strong>&#9888;&#65039; Display Recovery</strong>
+            <div class="muted" style="margin-top:4px;">${esc(String((eMain && eMain.message) || "Recovered view"))}</div>
+            <button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="window.location.reload(true);">Reload App</button>
+          </div>`;
+        }
+      }
+      try {
+        var rootApp = document.getElementById("app");
+        var dbNow = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var curShop = (dbNow && Array.isArray(dbNow.shops) && window.state)
+          ? (dbNow.shops.find(function(s) { return s && s.id === window.state.activeShopId; }) || dbNow.shops[0])
+          : null;
+        if (rootApp && window.state && (window.state.view === "admin" || window.state.view === "executive")) {
+          var prevGeoStudio = document.getElementById("v130-geo-ads-studio-wrap");
+          if (prevGeoStudio && prevGeoStudio.parentNode) prevGeoStudio.parentNode.removeChild(prevGeoStudio);
+          var studioWrap = document.createElement("div");
+          studioWrap.id = "v130-geo-ads-studio-wrap";
+          studioWrap.innerHTML = window.renderAllIndiaGeoAdsStudioCard(dbNow, curShop);
+          rootApp.appendChild(studioWrap);
+        }
+      } catch (eStudio) {}
     };
 
     function __stamprivoSafeBootRender() {
