@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Persistent Storage Across Refresh Fix</title>
+  <title>Stamprivo — Direct Supabase Menus Cloud Sync</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2374,7 +2374,7 @@
       pill.className = "badge " + cls;
     }
 
-    const CLOUD_SYNC_TABLES = { shops: true, customers: true, feedbacks: true };
+    const CLOUD_SYNC_TABLES = { shops: true, customers: true, feedbacks: true, menus: true };
 
     function sanitizePayloadForCloud(table, rowObj) {
       if (!rowObj || typeof rowObj !== "object") return rowObj;
@@ -2429,6 +2429,21 @@
           birthday: String(rowObj.birthday || rowObj.bday || ""),
           anniversary: String(rowObj.anniversary || ""),
           referred_by: String(rowObj.referred_by || "")
+        };
+      }
+      if (table === "menus") {
+        return {
+          id: String(rowObj.id || ""),
+          shop_id: String(rowObj.shop_id || (window.state && window.state.activeShopId) || "shop-1"),
+          name: String(rowObj.name || "Menu Item"),
+          category: String(rowObj.category || "General"),
+          unit_label: String(rowObj.unit_label || ""),
+          description: String(rowObj.description || rowObj.desc || ""),
+          photo_url: String(rowObj.photo_url || rowObj.photoUrl || ""),
+          price: Number(rowObj.price || 0),
+          tag: String(rowObj.tag || ""),
+          active: rowObj.active !== false,
+          updated_at: new Date().toISOString()
         };
       }
       if (table === "feedbacks") {
@@ -2532,12 +2547,14 @@
       Promise.all([
         fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
         fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
-        fetch(SB_CONFIG.url + "/rest/v1/app_state_snapshot?id=eq.stamprivo_master_state_v1&select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
+        fetch(SB_CONFIG.url + "/rest/v1/app_state_snapshot?id=eq.stamprivo_master_state_v1&select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }),
+        fetch(SB_CONFIG.url + "/rest/v1/menus?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
       ])
         .then(function(res) {
           const rShops = res[0];
           const rCusts = res[1];
           const rSnapArr = Array.isArray(res[2]) ? res[2] : null;
+          const rMenus = Array.isArray(res[3]) ? res[3] : null;
           const rBans = null;
           const db = getDB();
           let changed = false;
@@ -2622,6 +2639,32 @@
           if (Array.isArray(rCusts) && rCusts.length > 0) {
             db.customers = rCusts;
             changed = true;
+          }
+          if (Array.isArray(rMenus) && rMenus.length > 0) {
+            db.menus = db.menus && typeof db.menus === "object" ? db.menus : {};
+            var groupedMenus = {};
+            rMenus.forEach(function(rm) {
+              if (!rm || !rm.shop_id || rm.active === false) return;
+              var sid = String(rm.shop_id);
+              groupedMenus[sid] = groupedMenus[sid] || [];
+              groupedMenus[sid].push({
+                id: String(rm.id || ("m-" + Date.now())),
+                shop_id: sid,
+                name: String(rm.name || "Menu Item"),
+                category: String(rm.category || "General"),
+                unit_label: String(rm.unit_label || ""),
+                desc: String(rm.description || rm.desc || ""),
+                photo_url: String(rm.photo_url || ""),
+                price: Number(rm.price || 0),
+                tag: String(rm.tag || "")
+              });
+            });
+            Object.keys(groupedMenus).forEach(function(sid) {
+              if (groupedMenus[sid] && groupedMenus[sid].length > 0) {
+                db.menus[sid] = groupedMenus[sid];
+                changed = true;
+              }
+            });
           }
           if (Array.isArray(rBans) && rBans.length > 0) {
             var prevBanMap = {};
