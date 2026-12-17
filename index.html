@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo Enterprise — Custom Shop Offers, Customer View & WhatsApp Broadcast</title>
+  <title>Stamprivo — Loyalty, POS & Custom Offers</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2124,239 +2124,42 @@
     const LIVE_PERSIST_KEY = "stamprivo_live_state_v53";
 
 
-const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
-    const UPI_COOKIE_NAME = "stamprivo_upi_v96";
-
-    function __readUpiMapFromAllSources() {
-      var map = {};
-      try {
-        if (window.sessionStorage) {
-          var sRaw = window.sessionStorage.getItem(UPI_PERSIST_OVERRIDE_KEY);
-          if (sRaw) Object.assign(map, JSON.parse(sRaw));
-        }
-      } catch (e1) {}
-      try {
-        if (window.localStorage) {
-          var lRaw = window.localStorage.getItem(UPI_PERSIST_OVERRIDE_KEY);
-          if (lRaw) Object.assign(map, JSON.parse(lRaw));
-        }
-      } catch (e2) {}
-      try {
-        if (window.name && window.name.indexOf("STAMPRIVO_UPI_V96:") !== -1) {
-          var idx = window.name.indexOf("STAMPRIVO_UPI_V96:");
-          var part = window.name.slice(idx + 18).split("||")[0];
-          if (part) Object.assign(map, JSON.parse(part));
-        }
-      } catch (e3) {}
-      try {
-        var mCookie = document.cookie.match(new RegExp("(?:^|; )" + UPI_COOKIE_NAME + "=([^;]*)"));
-        if (mCookie && mCookie[1]) {
-          Object.assign(map, JSON.parse(decodeURIComponent(mCookie[1])));
-        }
-      } catch (e4) {}
-      return map;
-    }
-
-    function __writeUpiMapToAllSources(map) {
-      var serialized = "";
-      try { serialized = JSON.stringify(map || {}); } catch (e0) { return; }
-      try { if (window.localStorage) window.localStorage.setItem(UPI_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {}
-      try { if (window.sessionStorage) window.sessionStorage.setItem(UPI_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
-      try {
-        var cleanWin = String(window.name || "").replace(/STAMPRIVO_UPI_V96:[^|]*(\|\|)?/g, "");
-        window.name = cleanWin + "STAMPRIVO_UPI_V96:" + serialized + "||";
-      } catch (e3) {}
-      try {
-        if (serialized.length < 3400) {
-          document.cookie = UPI_COOKIE_NAME + "=" + encodeURIComponent(serialized) + "; path=/; max-age=31536000; SameSite=Lax";
-        }
-      } catch (e4) {}
-    }
-
+    // --- CLEAN UNIFIED STORAGE HELPERS (NO LEGACY COOKIE/WINDOW.NAME OVERRIDES) ---
     function saveShopUpiOverride(shop) {
-      try {
-        if (!shop || !shop.id) return;
-        var map = __readUpiMapFromAllSources();
-        map[shop.id] = {
-          upi_id: String(shop.upi_id || "").trim(),
-          business_upi_id: String(shop.business_upi_id || "").trim(),
-          personal_upi_id: String(shop.personal_upi_id || "").trim(),
-          account_mode: String(shop.account_mode || "Business").trim(),
-          bank_holder_name: String(shop.bank_holder_name || "").trim(),
-          bank_account_no: String(shop.bank_account_no || "").trim(),
-          bank_ifsc: String(shop.bank_ifsc || "").trim(),
-          updated_at_ts: Number(shop.updated_at_ts || Date.now())
-        };
-        __writeUpiMapToAllSources(map);
-      } catch (e) {}
+      // Unified: UPI & bank fields are saved directly inside LIVE_PERSIST_KEY via saveDB()
     }
-
-    
-    const MENU_PERSIST_OVERRIDE_KEY = "stamprivo_menus_v109";
-
-    function __readMenusFromAllSources() {
-      var map = {};
-      try {
-        if (window.sessionStorage) {
-          var sRaw = window.sessionStorage.getItem(MENU_PERSIST_OVERRIDE_KEY);
-          if (sRaw) Object.assign(map, JSON.parse(sRaw));
-        }
-      } catch (e1) {}
-      try {
-        if (window.localStorage) {
-          var lRaw = window.localStorage.getItem(MENU_PERSIST_OVERRIDE_KEY);
-          if (lRaw) Object.assign(map, JSON.parse(lRaw));
-        }
-      } catch (e2) {}
-      try {
-        if (window.name && window.name.indexOf("STAMPRIVO_MENUS_V109:") !== -1) {
-          var idx = window.name.indexOf("STAMPRIVO_MENUS_V109:");
-          var part = window.name.slice(idx + 21).split("||")[0];
-          if (part) Object.assign(map, JSON.parse(part));
-        }
-      } catch (e3) {}
-      return map;
-    }
-
-    function saveMenusOverride(db) {
-      try {
-        if (!db || !db.menus || typeof db.menus !== "object") return;
-        var serialized = JSON.stringify(db.menus);
-        try { if (window.localStorage) window.localStorage.setItem(MENU_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {}
-        try { if (window.sessionStorage) window.sessionStorage.setItem(MENU_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
-        try {
-          if (serialized.length < 180000) {
-            var cleanWin = String(window.name || "").replace(/STAMPRIVO_MENUS_V109:[^|]*(\|\|)?/g, "");
-            window.name = cleanWin + "STAMPRIVO_MENUS_V109:" + serialized + "||";
-          }
-        } catch (e3) {}
-      } catch (e) {}
-    }
-
-    function applyMenusOverride(db) {
-      try {
-        if (!db) return;
-        db.menus = db.menus || {};
-        var savedMap = __readMenusFromAllSources();
-        if (!savedMap || typeof savedMap !== "object") return;
-        Object.keys(savedMap).forEach(function(shopKey) {
-          var arr = savedMap[shopKey];
-          if (Array.isArray(arr) && arr.length > 0) {
-            db.menus[shopKey] = arr;
-          }
-        });
-      } catch (e) {}
-    }
-
-    
-    const BANNERS_PERSIST_OVERRIDE_KEY = "stamprivo_banners_v114";
-
-    function __readBannersFromAllSources() {
-      var arr = null;
-      try {
-        if (window.sessionStorage) {
-          var sRaw = window.sessionStorage.getItem(BANNERS_PERSIST_OVERRIDE_KEY);
-          if (sRaw) {
-            var pS = JSON.parse(sRaw);
-            if (Array.isArray(pS)) arr = pS;
-          }
-        }
-      } catch (e1) {}
-      try {
-        if (window.localStorage) {
-          var lRaw = window.localStorage.getItem(BANNERS_PERSIST_OVERRIDE_KEY);
-          if (lRaw) {
-            var pL = JSON.parse(lRaw);
-            if (Array.isArray(pL)) arr = pL;
-          }
-        }
-      } catch (e2) {}
-      try {
-        if (window.name && window.name.indexOf("STAMPRIVO_BANNERS_V114:") !== -1) {
-          var idx = window.name.indexOf("STAMPRIVO_BANNERS_V114:");
-          var part = window.name.slice(idx + 23).split("||")[0];
-          if (part) {
-            var pW = JSON.parse(part);
-            if (Array.isArray(pW)) arr = pW;
-          }
-        }
-      } catch (e3) {}
-      return arr;
-    }
-
-    function saveBannersOverride(db) {
-      try {
-        if (!db || !Array.isArray(db.banners)) return;
-        window.__STAMPRIVO_MEM_BANNERS__ = db.banners.slice(0);
-        var serialized = JSON.stringify(db.banners);
-        try { if (window.sessionStorage) window.sessionStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e2) {}
-        try { if (window.localStorage) window.localStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, serialized); } catch (e1) {
-          // Fallback: strip heavy media dataUrl when localStorage quota is tight, keeping text banners
-          try {
-            var lightList = db.banners.map(function(b) {
-              var copy = Object.assign({}, b);
-              if (copy.mediaUrl && String(copy.mediaUrl).indexOf("data:") === 0) copy.mediaUrl = "";
-              if (copy.media_url && String(copy.media_url).indexOf("data:") === 0) copy.media_url = "";
-              return copy;
-            });
-            window.localStorage.setItem(BANNERS_PERSIST_OVERRIDE_KEY, JSON.stringify(lightList));
-          } catch (e1b) {}
-        }
-        try {
-          if (serialized.length < 180000) {
-            var cleanWin = String(window.name || "").replace(/STAMPRIVO_BANNERS_V114:[^|]*(\|\|)?/g, "");
-            window.name = cleanWin + "STAMPRIVO_BANNERS_V114:" + serialized + "||";
-          }
-        } catch (e3) {}
-      } catch (e) {}
-    }
-
-    function applyBannersOverride(db) {
-      try {
-        if (!db) return;
-        var saved = __readBannersFromAllSources();
-        if (Array.isArray(saved) && saved.length > 0) {
-          db.banners = saved;
-        } else if (!Array.isArray(db.banners) || db.banners.length === 0) {
-          db.banners = [
-            {
-              id: "ban-default-1",
-              title: "🔥 Cross-Promo Partner Offer: 20% OFF at Partner Store!",
-              subtitle: "Show Stamprivo Card for instant partner discount • Auto Nagar & Gajuwaka",
-              area_tag: "Auto Nagar",
-              ctaText: "Claim Offer",
-              ctaUrl: "https://wa.me/917013094056?text=Cross%20Promo%20Offer",
-              clicks: 0,
-              active: true
-            }
-          ];
-        }
-      } catch (e) {}
-    }
-
     function applyShopUpiOverrides(db) {
-      try {
-        if (!db || !Array.isArray(db.shops)) return;
-        var map = __readUpiMapFromAllSources();
-        if (!map || typeof map !== "object") return;
-        db.shops.forEach(function(s) {
-          if (!s || !s.id || !map[s.id]) return;
-          var ov = map[s.id];
-          if (ov.upi_id !== undefined && ov.upi_id !== "") s.upi_id = ov.upi_id;
-          if (ov.business_upi_id !== undefined) s.business_upi_id = ov.business_upi_id;
-          if (ov.personal_upi_id !== undefined) s.personal_upi_id = ov.personal_upi_id;
-          if (ov.account_mode) s.account_mode = ov.account_mode;
-          if (ov.bank_holder_name !== undefined) s.bank_holder_name = ov.bank_holder_name;
-          if (ov.bank_account_no !== undefined) s.bank_account_no = ov.bank_account_no;
-          if (ov.bank_ifsc !== undefined) s.bank_ifsc = ov.bank_ifsc;
-          if (ov.updated_at_ts) s.updated_at_ts = ov.updated_at_ts;
-        });
-      } catch (e) {}
+      // Unified: no legacy cookie/window.name override merge needed
+    }
+    function saveMenusOverride(db) {
+      // Unified: menus are saved directly inside LIVE_PERSIST_KEY via saveDB()
+    }
+    function applyMenusOverride(db) {
+      if (db && !db.menus) db.menus = {};
+    }
+    function saveBannersOverride(db) {
+      if (db && Array.isArray(db.banners)) {
+        window.__STAMPRIVO_MEM_BANNERS__ = db.banners.slice(0);
+      }
+    }
+    function applyBannersOverride(db) {
+      if (!db) return;
+      if (!Array.isArray(db.banners) || db.banners.length === 0) {
+        db.banners = [
+          {
+            id: "ban-default-1",
+            title: "🔥 Cross-Promo Partner Offer: 20% OFF at Partner Store!",
+            subtitle: "Show Stamprivo Card for instant partner discount • Auto Nagar & Gajuwaka",
+            area_tag: "Auto Nagar",
+            ctaText: "Claim Offer",
+            ctaUrl: "https://wa.me/917013094056?text=Cross%20Promo%20Offer",
+            clicks: 0,
+            active: true
+          }
+        ];
+      }
     }
 
-
-
-    
     // --- STAMPRIVO v117 SECURITY HARDENING & CACHE-BUSTING ---
     window.STAMPRIVO_APP_VERSION = "v117";
 
@@ -2411,12 +2214,20 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     function saveDB(db) {
       window.__STAMPRIVO_CLOUD_DB__ = db;
       try {
-        saveMenusOverride(db);
-        saveBannersOverride(db);
-      } catch (e0) {}
-      try {
         localStorage.setItem(LIVE_PERSIST_KEY, JSON.stringify(db));
-      } catch (e) {}
+      } catch (e) {
+        try {
+          var lightDb = Object.assign({}, db, {
+            banners: (db.banners || []).map(function(b) {
+              var c = Object.assign({}, b);
+              if (c.mediaUrl && String(c.mediaUrl).indexOf("data:") === 0) c.mediaUrl = "";
+              if (c.media_url && String(c.media_url).indexOf("data:") === 0) c.media_url = "";
+              return c;
+            })
+          });
+          localStorage.setItem(LIVE_PERSIST_KEY, JSON.stringify(lightDb));
+        } catch (e2) {}
+      }
     }
 
     function sbHeaders() {
