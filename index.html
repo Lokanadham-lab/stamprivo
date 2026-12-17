@@ -2468,14 +2468,32 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     }
 
     let cloudBadgeState = "CLOUD CONNECTING";
-    function setCloudBadge(text, cls) {
+    let cloudErrorDetail = "";
+    function setCloudBadge(text, cls, detail) {
       cloudBadgeState = text;
+      if (detail) cloudErrorDetail = String(detail).slice(0, 500);
+      else if (text === "CLOUD LIVE") cloudErrorDetail = "";
       const pill = document.getElementById("cloudPill");
       if (!pill) return;
       pill.textContent = text;
       pill.className = "badge " + cls;
-      pill.setAttribute("title", "Cloud status: " + text);
+      pill.setAttribute("title", "Cloud status: " + text + (cloudErrorDetail ? " | " + cloudErrorDetail : ""));
+      pill.setAttribute("aria-label", "Cloud status: " + text + (cloudErrorDetail ? ". Error: " + cloudErrorDetail : ""));
       pill.setAttribute("aria-live", "polite");
+    }
+    async function cloudReadError(response, operation) {
+      let body = "";
+      try { body = await response.text(); } catch (e) {}
+      let message = operation + " failed (HTTP " + response.status + ")";
+      if (body) {
+        try {
+          const parsed = JSON.parse(body);
+          message += ": " + (parsed.message || parsed.error_description || parsed.error || parsed.details || body);
+          if (parsed.hint) message += " | Hint: " + parsed.hint;
+          if (parsed.code) message += " | Code: " + parsed.code;
+        } catch (e) { message += ": " + body.slice(0, 300); }
+      }
+      return new Error(message);
     }
 
     function setCloudOfflineStatus() {
@@ -2671,13 +2689,14 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         body: JSON.stringify(cleanPayload),
         signal: ctrl.signal
       })
-        .then(function(r) {
-          if (!r.ok) throw new Error("Cloud save failed (HTTP " + r.status + ")");
+        .then(async function(r) {
+          if (!r.ok) throw await cloudReadError(r, "Cloud save");
           setCloudBadge("CLOUD LIVE", "badge-green");
           return true;
         })
         .catch(function(err) {
-          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red");
+          const detail = err && err.message ? err.message : String(err || "Unknown cloud save error");
+          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red", detail);
           console.warn("Stamprivo cloud save error:", err);
           return false;
         })
@@ -2697,9 +2716,9 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
       const ctrl = new AbortController();
       const timer = setTimeout(function() { ctrl.abort(); }, 8000);
       Promise.all([
-        fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { if (!r.ok) throw new Error("Shops pull failed: " + r.status); return r.json(); }),
-        fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { if (!r.ok) throw new Error("Customers pull failed: " + r.status); return r.json(); }),
-        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { if (!r.ok) throw new Error("Banners pull failed: " + r.status); return r.json(); })
+        fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(async function(r) { if (!r.ok) throw await cloudReadError(r, "Shops pull"); return r.json(); }),
+        fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(async function(r) { if (!r.ok) throw await cloudReadError(r, "Customers pull"); return r.json(); }),
+        fetch(SB_CONFIG.url + "/rest/v1/banners?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(async function(r) { if (!r.ok) throw await cloudReadError(r, "Banners pull"); return r.json(); })
       ])
         .then(function(res) {
           const rShops = res[0];
@@ -2810,7 +2829,8 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
           return true;
         })
         .catch(function(err) {
-          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red");
+          const detail = err && err.message ? err.message : String(err || "Unknown cloud pull error");
+          setCloudBadge(navigator.onLine ? "CLOUD ERROR" : "OFFLINE", "badge-red", detail);
           console.warn("Stamprivo cloud pull error:", err);
           return false;
         })
