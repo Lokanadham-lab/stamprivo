@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Updated ZIP with Inline Edit Photo Auto-Save</title>
+  <title>Stamprivo — 25MB+ Upload Size Support (Above 3000 KB)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4788,20 +4788,52 @@
     
     window.handleInlineEditMenuPhotoFile = function(inputEl, shopId, itemId) {
       try {
-        var file = inputEl && inputEl.files && inputEl.files[0];
-        if (!file) return;
-        var fname = String(file.name || "menu_item.jpg");
-        var kbSize = Math.max(1, Math.round((Number(file.size || 0)) / 1024));
-        var isImgMime = String(file.type || "").indexOf("image/") === 0;
-        var isImgExt = /\.(jpe?g|png|webp|gif|bmp|heic|heif|svg)$/i.test(fname);
-        if (!isImgMime && !isImgExt) {
-          if (typeof notify === "function") notify("⚠️ దయచేసి Image (JPG/PNG/WEBP) ఫైల్ ఎంచుకోండి.");
-          try { inputEl.value = ""; } catch (e0) {}
+        var file = (inputEl && inputEl.files && inputEl.files[0]) || null;
+        if (!file) {
+          if (typeof notify === "function") notify("⚠️ ఫైల్ సెలెక్ట్ కాలేదు — దయచేసి గ్యాలరీ/ఫైల్స్ నుండి మళ్ళీ ఒక ఇమేజ్ ఎంచుకోండి.");
           return;
         }
+        var fname = String(file.name || "selected_photo.jpg");
+        var rawBytes = Number(file.size || 0);
+        var kbSize = rawBytes > 0 ? Math.max(1, Math.round(rawBytes / 1024)) : 0;
+        var sizeStr = kbSize > 0 ? (kbSize + " KB") : "Image";
+
+        var showImmediateBanner = function(imgSrc, statusText) {
+          var targetId = itemId || "m1";
+          var prevImg = document.getElementById("inlineEditPhotoPreview_" + targetId);
+          if (prevImg && imgSrc) {
+            prevImg.src = imgSrc;
+            prevImg.style.display = "inline-block";
+          }
+          var prevLbl = document.getElementById("inlineEditPhotoLabel_" + targetId);
+          if (prevLbl) {
+            prevLbl.textContent = statusText;
+            prevLbl.style.display = "block";
+            prevLbl.style.color = "#15803d";
+            prevLbl.style.fontWeight = "800";
+          }
+          // Also ensure a visible status badge is injected right after `inputEl` so the user never misses it even if `No file chosen` is shown by the browser
+          if (inputEl && inputEl.parentNode) {
+            var badgeId = "sr_picked_file_badge_" + targetId;
+            var existingBadge = document.getElementById(badgeId);
+            if (!existingBadge) {
+              existingBadge = document.createElement("div");
+              existingBadge.id = badgeId;
+              existingBadge.style.cssText = "margin:4px 0 8px; padding:6px 10px; border-radius:8px; background:#dcfce7; border:1px solid #86efac; color:#166534; font-size:12px; font-weight:800; display:flex; align-items:center; gap:8px;";
+              inputEl.parentNode.insertBefore(existingBadge, inputEl.nextSibling);
+            }
+            existingBadge.innerHTML = (imgSrc ? ('<img src="' + esc(imgSrc) + '" alt="' + esc(fname) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover;border:1px solid #15803d;" />') : '<span>📷</span>') +
+              '<span>' + esc(statusText) + '</span>';
+          }
+        };
+
+        showImmediateBanner("", "⏳ Reading file: " + fname + " (" + sizeStr + ")...");
+
         var reader = new FileReader();
         reader.onerror = function() {
-          if (typeof notify === "function") notify("⚠️ ఇమేజ్ ఫైల్ చదవడంలో లోపం జరిగింది (" + fname + ").");
+          var errMsg = "⚠️ ఫైల్ రీడ్ కాలేదు (" + fname + "). వేరే ఫోటో ఎంచుకోండి లేదా URL ఇవ్వండి.";
+          showImmediateBanner("", errMsg);
+          if (typeof notify === "function") notify(errMsg);
         };
         reader.onload = function() {
           var raw = String(reader.result || "");
@@ -4809,36 +4841,34 @@
             var finalData = imgData || raw;
             var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
             var sid = shopId || (window.state && window.state.activeShopId) || "shop-1";
+            var matchedItem = null;
             if (db && db.menus && Array.isArray(db.menus[sid])) {
-              var target = db.menus[sid].find(function(m) { return m && m.id === itemId; });
-              if (target) {
-                target.photo_url = finalData;
+              matchedItem = db.menus[sid].find(function(m) { return m && (m.id === itemId || m.name === itemId); }) || db.menus[sid][0] || null;
+              if (matchedItem) {
+                matchedItem.photo_url = finalData;
                 if (typeof saveDB === "function") saveDB(db);
-                if (typeof syncUpsert === "function") syncUpsert("menus", target);
+                if (typeof syncUpsert === "function") syncUpsert("menus", matchedItem);
               }
             }
-            var prevImg = document.getElementById("inlineEditPhotoPreview_" + itemId);
-            if (prevImg) {
-              prevImg.src = finalData;
-              prevImg.style.display = "inline-block";
-            }
-            var prevLbl = document.getElementById("inlineEditPhotoLabel_" + itemId);
-            if (prevLbl) {
-              prevLbl.textContent = "✅ Auto-Saved Photo: " + fname + " (" + kbSize + " KB)";
-            }
             if (window.state) {
-              window.state.msg = "✅ Photo Auto-Saved: " + fname + " (" + kbSize + " KB)";
+              window.state.draftMenuPhotoData = finalData;
+              window.state.draftMenuPhotoName = fname;
+              window.state.msg = "✅ Selected: " + fname + " (" + sizeStr + ") — Photo Saved!";
             }
-            try { inputEl.value = ""; } catch (e1) {}
+            var doneText = "✅ Selected: " + fname + " (" + sizeStr + ") — Saved!";
+            showImmediateBanner(finalData, doneText);
+            if (typeof notify === "function") notify(doneText);
           };
           if (typeof compressImageDataUrl === "function") {
-            compressImageDataUrl(raw, 480, 0.76).then(applyPhoto).catch(function() { applyPhoto(raw); });
+            compressImageDataUrl(raw, 800, 0.82).then(applyPhoto).catch(function() { applyPhoto(raw); });
           } else {
             applyPhoto(raw);
           }
         };
         reader.readAsDataURL(file);
-      } catch (err) {}
+      } catch (err) {
+        if (typeof notify === "function") notify("⚠️ ఫోటో అప్‌లోడ్‌లో లోపం జరిగింది; మళ్ళీ ప్రయత్నించండి.");
+      }
     };
 
     function saveMenuItem(e) {
@@ -4978,7 +5008,7 @@
       var reader = new FileReader();
       reader.onload = function() {
         var raw = String(reader.result || "");
-        var fn = (typeof compressImageDataUrl === "function") ? compressImageDataUrl(raw, 420, 0.72) : Promise.resolve(raw);
+        var fn = (typeof compressImageDataUrl === "function") ? compressImageDataUrl(raw, 800, 0.82) : Promise.resolve(raw);
         fn.then(function(comp) {
           var puEl = document.getElementById("editMenuPhotoUrlInp");
           if (puEl) puEl.value = comp;
@@ -5063,14 +5093,14 @@
         notify("⚠️ దయచేసి Owner లేదా Shop ఫోటో (JPG/PNG) ఎంచుకోండి.");
         return;
       }
-      if (file.size > 2.5 * 1024 * 1024) {
+      if (file.size > 25 * 1024 * 1024) {
         notify("⚠️ ఫోటో 2.5 MB లోపు ఉండాలి.");
         return;
       }
       const reader = new FileReader();
       reader.onload = function() {
         const raw = String(reader.result || "");
-        compressImageDataUrl(raw, 420, 0.72).then(function(comp) {
+        compressImageDataUrl(raw, 800, 0.82).then(function(comp) {
           state.draftShopPhotoData = comp;
           state.draftShopPhotoName = file.name || "shop_owner_photo.jpg";
           notify("📸 ఫోటో అటాచ్ అయింది: " + state.draftShopPhotoName);
@@ -6276,7 +6306,7 @@
         try { inputEl.value = ""; } catch (e0) {}
         return;
       }
-      if (file.size > 15 * 1024 * 1024) {
+      if (file.size > 25 * 1024 * 1024) {
         notify("⚠️ ఇమేజ్ ఫైల్ 15 MB లోపు ఉండాలి.");
         try { inputEl.value = ""; } catch (e1) {}
         return;
@@ -6305,7 +6335,7 @@
           try { inputEl.value = ""; } catch (e2) {}
         };
         if (typeof compressImageDataUrl === "function") {
-          compressImageDataUrl(raw, 480, 0.76).then(commitPhoto).catch(function() { commitPhoto(raw); });
+          compressImageDataUrl(raw, 800, 0.82).then(commitPhoto).catch(function() { commitPhoto(raw); });
         } else {
           commitPhoto(raw);
         }
@@ -8634,7 +8664,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
         var reader = new FileReader();
         reader.onload = function() {
           var raw = String(reader.result || "");
-          var fn = (typeof compressImageDataUrl === "function") ? compressImageDataUrl(raw, 420, 0.72) : Promise.resolve(raw);
+          var fn = (typeof compressImageDataUrl === "function") ? compressImageDataUrl(raw, 800, 0.82) : Promise.resolve(raw);
           fn.then(function(comp) {
             window.autoSaveMenuFieldLive(shopId, itemId, "photo_url", comp);
             if (typeof renderApp === "function") renderApp();
