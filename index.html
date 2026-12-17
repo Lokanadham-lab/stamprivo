@@ -281,6 +281,20 @@
       padding: 10px 12px;
       margin: 8px 0;
     }
+
+    /* Cloud diagnostic panel */
+    #stamprivoCloudDiag{position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.72);display:none;align-items:flex-end;justify-content:center;padding:12px}
+    #stamprivoCloudDiag .scd-card{background:#fff;color:#0f172a;width:min(100%,560px);max-height:88vh;overflow:auto;border-radius:18px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+    #stamprivoCloudDiag .scd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+    #stamprivoCloudDiag .scd-title{font-size:17px;font-weight:900}
+    #stamprivoCloudDiag .scd-close{border:0;border-radius:9px;padding:8px 12px;background:#e2e8f0;font-weight:800}
+    #stamprivoCloudDiag .scd-status{padding:10px;border-radius:10px;background:#f1f5f9;font-weight:800;margin:8px 0}
+    #stamprivoCloudDiag .scd-label{font-size:11px;color:#64748b;font-weight:800;text-transform:uppercase;margin-top:12px}
+    #stamprivoCloudDiag .scd-value{font-size:13px;line-height:1.45;overflow-wrap:anywhere;background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:9px;margin-top:4px;white-space:pre-wrap}
+    #stamprivoCloudDiag .scd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    #stamprivoCloudDiag .scd-actions button{border:0;border-radius:10px;padding:11px 13px;font-weight:800;background:#1d4ed8;color:white}
+    #stamprivoCloudDiag .scd-actions button.secondary{background:#e2e8f0;color:#0f172a}
+    #cloudPill{cursor:pointer}
   </style>
 </head>
 <body>
@@ -2469,10 +2483,54 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
 
     let cloudBadgeState = "CLOUD CONNECTING";
     let cloudErrorDetail = "";
+    let cloudDiagnostic = { status: "CLOUD CONNECTING", operation: "Startup", detail: "Cloud connection is being checked.", time: new Date().toLocaleString(), http: "Not available" };
+    function updateCloudDiagnostic(status, detail, operation) {
+      cloudDiagnostic = {
+        status: status,
+        operation: operation || cloudDiagnostic.operation || "Cloud",
+        detail: detail || (status === "CLOUD LIVE" ? "Cloud API returned a successful response." : "No additional error details received."),
+        time: new Date().toLocaleString(),
+        http: (String(detail || "").match(/HTTP\s+(\d{3})/i) || [])[1] || "Not available",
+        endpoint: SB_CONFIG.url ? SB_CONFIG.url.replace(/^https?:\/\//, "") : "Not configured"
+      };
+    }
+    function cloudDiagnosticAdvice(detail) {
+      var d = String(detail || "").toLowerCase();
+      if (d.indexOf("401") >= 0 || d.indexOf("invalid api key") >= 0 || d.indexOf("invalid jwt") >= 0 || d.indexOf("apikey") >= 0) return "API KEY / AUTH సమస్య: Supabase Project Settings → API Keys లోని సరైన publishable/anon key వాడుతున్నారో చూడండి. Secret/service_role key ను browser code లో పెట్టవద్దు.";
+      if (d.indexOf("404") >= 0 || d.indexOf("relation") >= 0 || d.indexOf("does not exist") >= 0 || d.indexOf("could not find the table") >= 0) return "TABLE సమస్య: Supabase Database లో అవసరమైన public table ఉందో, REST API schema cache refresh అయిందో చూడండి.";
+      if (d.indexOf("403") >= 0 || d.indexOf("42501") >= 0 || d.indexOf("row-level security") >= 0 || d.indexOf("permission denied") >= 0) return "PERMISSION / RLS సమస్య: సంబంధిత table కు సరైన Row Level Security policy అవసరం. Public access ను అజాగ్రత్తగా తెరవవద్దు.";
+      if (d.indexOf("400") >= 0 || d.indexOf("column") >= 0 || d.indexOf("schema cache") >= 0) return "TABLE SCHEMA సమస్య: పంపుతున్న column పేర్లు, data types మరియు table schema సరిపోతున్నాయో తనిఖీ చేయాలి.";
+      if (d.indexOf("failed to fetch") >= 0 || d.indexOf("networkerror") >= 0 || d.indexOf("abort") >= 0 || d.indexOf("timeout") >= 0) return "NETWORK సమస్య: Internet, Supabase project availability, browser network permissions తనిఖీ చేయండి.";
+      return "పై పూర్తి Error వివరాలను కాపీ చేసి పంపండి. దాని ఆధారంగా ఖచ్చితమైన కారణాన్ని గుర్తించవచ్చు.";
+    }
+    function showCloudDiagnostics() {
+      var root = document.getElementById("stamprivoCloudDiag");
+      if (!root) {
+        root = document.createElement("div"); root.id = "stamprivoCloudDiag";
+        root.innerHTML = '<div class="scd-card" role="dialog" aria-modal="true" aria-label="Cloud diagnostics"><div class="scd-head"><div class="scd-title">Stamprivo Cloud Diagnostics</div><button class="scd-close" type="button" data-scd-close>మూసివేయి ✕</button></div><div id="scdStatus" class="scd-status"></div><div class="scd-label">Operation</div><div id="scdOperation" class="scd-value"></div><div class="scd-label">Exact Error / Response</div><div id="scdError" class="scd-value"></div><div class="scd-label">HTTP Status</div><div id="scdHttp" class="scd-value"></div><div class="scd-label">Last checked</div><div id="scdTime" class="scd-value"></div><div class="scd-label">Supabase Project</div><div id="scdEndpoint" class="scd-value"></div><div class="scd-label">Possible next step</div><div id="scdAdvice" class="scd-value"></div><div class="scd-actions"><button type="button" data-scd-retry>మళ్లీ Cloud Check</button><button type="button" class="secondary" data-scd-copy>Error Report Copy</button></div></div>';
+        document.body.appendChild(root);
+        root.addEventListener("click", function(ev) {
+          if (ev.target === root || ev.target.closest("[data-scd-close]")) { root.style.display = "none"; return; }
+          if (ev.target.closest("[data-scd-retry]")) { updateCloudDiagnostic("CLOUD CONNECTING", "Checking Cloud connection...", "Manual diagnostic pull"); renderCloudDiagnostics(); syncPullCloud(); }
+          if (ev.target.closest("[data-scd-copy]")) {
+            var report = ["Stamprivo Cloud Diagnostic Report", "Status: " + cloudDiagnostic.status, "Operation: " + cloudDiagnostic.operation, "Error: " + cloudDiagnostic.detail, "HTTP: " + cloudDiagnostic.http, "Time: " + cloudDiagnostic.time, "Project: " + cloudDiagnostic.endpoint, "Advice: " + cloudDiagnosticAdvice(cloudDiagnostic.detail)].join("\n");
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(function(){ alert("Cloud Error Report copied."); }).catch(function(){ window.prompt("Copy Cloud Error Report:", report); });
+            else window.prompt("Copy Cloud Error Report:", report);
+          }
+        });
+      }
+      renderCloudDiagnostics(); root.style.display = "flex";
+    }
+    function renderCloudDiagnostics() {
+      var put = function(id, value) { var el = document.getElementById(id); if (el) el.textContent = value || "Not available"; };
+      put("scdStatus", cloudDiagnostic.status); put("scdOperation", cloudDiagnostic.operation); put("scdError", cloudDiagnostic.detail); put("scdHttp", cloudDiagnostic.http); put("scdTime", cloudDiagnostic.time); put("scdEndpoint", cloudDiagnostic.endpoint); put("scdAdvice", cloudDiagnosticAdvice(cloudDiagnostic.detail));
+    }
+    document.addEventListener("click", function(ev) { if (ev.target && (ev.target.id === "cloudPill" || ev.target.closest && ev.target.closest("#cloudPill"))) showCloudDiagnostics(); });
     function setCloudBadge(text, cls, detail) {
       cloudBadgeState = text;
-      if (detail) cloudErrorDetail = String(detail).slice(0, 500);
+      if (detail) cloudErrorDetail = String(detail).slice(0, 1000);
       else if (text === "CLOUD LIVE") cloudErrorDetail = "";
+      updateCloudDiagnostic(text, detail || (text === "CLOUD LIVE" ? "Cloud API request succeeded." : cloudErrorDetail || "No detailed response available."), cloudDiagnostic.operation || "Cloud status");
       const pill = document.getElementById("cloudPill");
       if (!pill) return;
       pill.textContent = text;
@@ -2497,8 +2555,10 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
     }
 
     function setCloudOfflineStatus() {
-      setCloudBadge("OFFLINE", "badge-red");
+      cloudDiagnostic.operation = "Network status";
+      setCloudBadge("OFFLINE", "badge-red", "Device reports that it is offline.");
     }
+    window.showCloudDiagnostics = showCloudDiagnostics;
 
     window.addEventListener("offline", setCloudOfflineStatus);
     window.addEventListener("online", function() {
@@ -2679,7 +2739,8 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         setCloudOfflineStatus();
         return Promise.resolve(false);
       }
-      setCloudBadge("CLOUD CONNECTING", "badge-gold");
+      cloudDiagnostic.operation = "Cloud save → " + table;
+      setCloudBadge("CLOUD CONNECTING", "badge-gold", "Sending data to Supabase table: " + table);
       const cleanPayload = sanitizePayloadForCloud(table, rowObj);
       const ctrl = new AbortController();
       const timer = setTimeout(function() { ctrl.abort(); }, 10000);
@@ -2712,7 +2773,8 @@ const UPI_PERSIST_OVERRIDE_KEY = "stamprivo_upi_overrides_v95";
         setCloudOfflineStatus();
         return Promise.resolve(false);
       }
-      setCloudBadge("CLOUD CONNECTING", "badge-gold");
+      cloudDiagnostic.operation = "Cloud pull (shops, customers, banners)";
+      setCloudBadge("CLOUD CONNECTING", "badge-gold", "Reading Supabase tables: shops, customers, banners");
       const ctrl = new AbortController();
       const timer = setTimeout(function() { ctrl.abort(); }, 8000);
       Promise.all([
