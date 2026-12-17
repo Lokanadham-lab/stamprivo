@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Clean Cashier Counter & Role-Focused Panels</title>
+  <title>Stamprivo — Instant Local + Cloud Sync & Show/Hide PIN/Passkey</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2168,6 +2168,51 @@
       return p === "1234" || p === "2222" || p === "1111" || p === "0000" || p === "lds2026" || p === "9999";
     };
 
+    window.togglePinInputVisibility = function(inputId, btnEl) {
+      try {
+        var inp = document.getElementById(inputId);
+        if (!inp) return;
+        var isPwd = inp.type === "password";
+        inp.type = isPwd ? "text" : "password";
+        if (btnEl) {
+          btnEl.textContent = isPwd ? "🙈 Hide" : "👁️ Show";
+        }
+      } catch (e) {}
+    };
+
+    window.wrapPasswordInputsWithShowHide = function(containerRoot) {
+      try {
+        var root = containerRoot || document.getElementById("app") || document.body;
+        if (!root) return;
+        var pwds = root.querySelectorAll('input[type="password"]');
+        pwds.forEach(function(inp, idx) {
+          if (inp.getAttribute("data-pw-wrapped") === "1") return;
+          inp.setAttribute("data-pw-wrapped", "1");
+          if (!inp.id) inp.id = "auto_pw_inp_" + idx + "_" + Math.floor(Math.random() * 10000);
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn-sm btn-outline";
+          btn.style.marginBottom = "9px";
+          btn.style.whiteSpace = "nowrap";
+          btn.textContent = "👁️ Show";
+          btn.setAttribute("data-target-id", inp.id);
+          btn.onclick = function() {
+            window.togglePinInputVisibility(this.getAttribute("data-target-id"), this);
+          };
+          var wrapper = document.createElement("div");
+          wrapper.style.display = "flex";
+          wrapper.style.gap = "6px";
+          wrapper.style.alignItems = "stretch";
+          inp.parentNode.insertBefore(wrapper, inp);
+          inp.style.marginBottom = "9px";
+          inp.style.flex = "1";
+          wrapper.appendChild(inp);
+          wrapper.appendChild(btn);
+        });
+      } catch (e) {}
+    };
+
+
     window.clearStaleCacheAndReload = function() {
       try {
         if ("caches" in window) {
@@ -2211,6 +2256,36 @@
       return db;
     }
 
+    window.__STAMPRIVO_CLOUD_PUSH_TIMER__ = null;
+
+    function pushFullStateToCloudImmediate(dbSnapshot) {
+      try {
+        if (!SB_CONFIG || !SB_CONFIG.enabled || !SB_CONFIG.url || !SB_CONFIG.key) return;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+        var payloadObj = dbSnapshot || window.__STAMPRIVO_CLOUD_DB__;
+        if (!payloadObj) return;
+        var ctrl = new AbortController();
+        var timer = setTimeout(function() { ctrl.abort(); }, 9000);
+        fetch(SB_CONFIG.url + "/rest/v1/app_state_snapshot", {
+          method: "POST",
+          headers: sbHeaders(),
+          body: JSON.stringify({
+            id: "stamprivo_master_state_v1",
+            payload_json: JSON.stringify(payloadObj),
+            updated_at: new Date().toISOString()
+          }),
+          signal: ctrl.signal
+        })
+          .then(function(r) {
+            if (r && r.ok) {
+              setCloudBadge("CLOUD SYNCED ✓", "badge-green");
+            }
+          })
+          .catch(function() {})
+          .finally(function() { clearTimeout(timer); });
+      } catch (e) {}
+    }
+
     function saveDB(db) {
       window.__STAMPRIVO_CLOUD_DB__ = db;
       try {
@@ -2220,14 +2295,20 @@
           var lightDb = Object.assign({}, db, {
             banners: (db.banners || []).map(function(b) {
               var c = Object.assign({}, b);
-              if (c.mediaUrl && String(c.mediaUrl).indexOf("data:") === 0) c.mediaUrl = "";
-              if (c.media_url && String(c.media_url).indexOf("data:") === 0) c.media_url = "";
+              if (c.mediaUrl && String(c.mediaUrl).indexOf("data:") === 0 && String(c.mediaUrl).length > 180000) c.mediaUrl = "";
+              if (c.media_url && String(c.media_url).indexOf("data:") === 0 && String(c.media_url).length > 180000) c.media_url = "";
               return c;
             })
           });
           localStorage.setItem(LIVE_PERSIST_KEY, JSON.stringify(lightDb));
         } catch (e2) {}
       }
+      if (window.__STAMPRIVO_CLOUD_PUSH_TIMER__) {
+        clearTimeout(window.__STAMPRIVO_CLOUD_PUSH_TIMER__);
+      }
+      window.__STAMPRIVO_CLOUD_PUSH_TIMER__ = setTimeout(function() {
+        pushFullStateToCloudImmediate(db);
+      }, 180);
     }
 
     function sbHeaders() {
@@ -2404,12 +2485,36 @@
       Promise.all([
         fetch(SB_CONFIG.url + "/rest/v1/shops?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
         fetch(SB_CONFIG.url + "/rest/v1/customers?select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }),
-        Promise.resolve(null)
+        fetch(SB_CONFIG.url + "/rest/v1/app_state_snapshot?id=eq.stamprivo_master_state_v1&select=*", { headers: sbHeaders(), signal: ctrl.signal }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
       ])
         .then(function(res) {
           const rShops = res[0];
           const rCusts = res[1];
-          const rBans = res[2];
+          const rSnapArr = Array.isArray(res[2]) ? res[2] : null;
+          const rBans = null;
+          if (rSnapArr && rSnapArr[0] && rSnapArr[0].payload_json) {
+            try {
+              var snapObj = JSON.parse(rSnapArr[0].payload_json);
+              if (snapObj && typeof snapObj === "object") {
+                if (snapObj.menus && typeof snapObj.menus === "object") {
+                  db.menus = Object.assign({}, snapObj.menus, db.menus || {});
+                  changed = true;
+                }
+                if (Array.isArray(snapObj.banners) && snapObj.banners.length > 0 && (!db.banners || db.banners.length <= 1)) {
+                  db.banners = snapObj.banners;
+                  changed = true;
+                }
+                if (Array.isArray(snapObj.stampLogs) && snapObj.stampLogs.length > 0 && (!db.stampLogs || db.stampLogs.length === 0)) {
+                  db.stampLogs = snapObj.stampLogs;
+                  changed = true;
+                }
+                if (Array.isArray(snapObj.paymentTransactions) && snapObj.paymentTransactions.length > 0 && (!db.paymentTransactions || db.paymentTransactions.length === 0)) {
+                  db.paymentTransactions = snapObj.paymentTransactions;
+                  changed = true;
+                }
+              }
+            } catch (eSnap) {}
+          }
           const db = getDB();
           let changed = false;
           if (Array.isArray(rShops) && rShops.length > 0) {
@@ -5595,6 +5700,34 @@
       notify("✅ షాపు సబ్‌స్క్రిప్షన్ ప్లాన్ రెన్యూవల్ అయింది!");
     }
 
+    function deleteShopAdmin(shopId) {
+      if (state.adminRole !== "MASTER_ADMIN") {
+        notify("🔒 షాపును శాశ్వతంగా Delete చేసే అధికారం కేవలం Master Admin కు మాత్రమే ఉంటుంది.");
+        return;
+      }
+      const db = getDB();
+      const target = (db.shops || []).find(function(x) { return x && x.id === shopId; });
+      if (!target) {
+        notify("⚠️ షాపు కనుగొనబడలేదు.");
+        return;
+      }
+      if (!confirm("⚠️ '" + target.name + "' (" + (target.qr_code || "") + ") షాపును మరియు దానికి సంబంధించిన కస్టమర్/మెనూ డేటాను శాశ్వతంగా Delete చేయాలా?")) {
+        return;
+      }
+      const removedId = target.id;
+      db.shops = (db.shops || []).filter(function(x) { return x && x.id !== removedId; });
+      db.customers = (db.customers || []).filter(function(c) { return c && c.shop_id !== removedId; });
+      if (db.menus && db.menus[removedId]) delete db.menus[removedId];
+      db.stampLogs = (db.stampLogs || []).filter(function(l) { return l && l.shop_id !== removedId; });
+      if (state.activeShopId === removedId) {
+        state.activeShopId = (db.shops[0] && db.shops[0].id) || null;
+        state.lockedShopId = null;
+        state.counterRole = null;
+      }
+      saveDB(db);
+      notify("🗑️ '" + target.name + "' షాపు శాశ్వతంగా Delete చేయబడింది!");
+    }
+
     function toggleShopActive(shopId) {
       const db = getDB();
       const s = db.shops.find(function(x) { return x.id === shopId; });
@@ -6870,6 +7003,7 @@
       else html += renderAdmin(db);
 
       app.innerHTML = html;
+      try { window.wrapPasswordInputsWithShowHide(app); } catch (ePw) {}
     }
     window.addEventListener("error", function(ev) {
       var appEl = document.getElementById("app");
@@ -8831,6 +8965,14 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
               <button type="button" class="btn-sm btn-outline" onclick="state.adminRole=null;renderApp();">Lock</button>
             </div>
           </div>
+        <div class="card" style="background:#f8fafc; border-color:#93c5fd; padding:11px 14px;">
+          <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:4px;">🔐 షాపులపై నియంత్రణ / Delete అధికారం ఎవరికి ఉంటుంది?</div>
+          <div class="muted" style="color:#334155; line-height:1.45;">
+            • <strong>Master Admin:</strong> షాపును <strong>Activate / Deactivate</strong> చేయడం, <strong>PIN రీసెట్</strong> చేయడం, మరియు షాపును శాశ్వతంగా <strong>Delete</strong> చేసే పూర్తి అధికారం ఉంటుంది.<br/>
+            • <strong>Central Operating Manager (COM):</strong> షాపుల ఆపరేషన్స్, సబ్‌స్క్రిప్షన్ <strong>Renew</strong>, <strong>Activate / Deactivate</strong>, <strong>PIN రీసెట్</strong>, యాడ్స్/బ్యానర్స్ &amp; కొరియర్ ఆర్డర్ల పర్యవేక్షణ ఉంటుంది (శాశ్వత <strong>Delete</strong> అధికారం Master Admin కు మాత్రమే).
+          </div>
+        </div>
+
           <div class="kpi-grid" style="margin-top:12px;">
             <div class="kpi-box"><div class="kpi-val">${activeCount}</div><div class="kpi-lbl">🟢 Active Shops</div></div>
             <div class="kpi-box"><div class="kpi-val">${deactiveCount}</div><div class="kpi-lbl">🔴 Deactive Shops</div></div>
@@ -8928,6 +9070,9 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
                         <button type="button" class="btn btn-outline btn-sm" onclick="resetShopPinsAdmin('${esc(s.id)}', '1234', '2222')">↺ Default PINs</button>
                       </div>
                       <button type="button" class="btn btn-success btn-sm" onclick="(function(){ const wa = String('${esc(s.whatsapp || SUPPORT_WA)}').replace(/\D/g,''); const msg = '🔔 *Stamprivo Subscription Reminder*\\nStore: *' + ${JSON.stringify(s.name)} + '* (' + ${JSON.stringify(s.qr_code)} + ')\\nPlan: ' + ${JSON.stringify(s.plan || 'Monthly ₹199')} + '\\nPlease renew your Stamprivo Digital Loyalty plan to keep customer stamps active!'; window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank'); })()">📲 Renewal Ping</button>
+                      ${state.adminRole === "MASTER_ADMIN"
+                        ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteShopAdmin('${esc(s.id)}')">🗑️ Delete Shop</button>`
+                        : `<span class="badge badge-gold">Delete: Master Admin Only</span>`}
                     </div>
                   </div>
                 `;
@@ -9007,6 +9152,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
           }).join("")}
         </div>
 
+        ${state.adminRole === 'MASTER_ADMIN' ? `
         <div class="card">
           <h3>🤝 Executive / Channel Partners &amp; Security Reset</h3>
           <form onsubmit="addExecutiveAdmin(event)">
@@ -9060,6 +9206,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
             </div>
           `;
         })()}
+        ` : ''}
 
         <div class="card">
           <h3>📦 QR Stand Courier Orders (${(db.qrStandOrders || []).length})</h3>
