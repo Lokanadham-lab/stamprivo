@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Auto Menu Image & Short Description Generator</title>
+  <title>Stamprivo — Live Menu Photo Preview & Upload Fix</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -6211,23 +6211,47 @@
     function handleDraftMenuPhotoFile(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (!file) return;
-      if (String(file.type || "").indexOf("image/") !== 0) {
+      const fname = String(file.name || "menu_photo.jpg");
+      const kbSize = Math.max(1, Math.round((Number(file.size || 0)) / 1024));
+      const isImgMime = String(file.type || "").indexOf("image/") === 0;
+      const isImgExt = /\.(jpe?g|png|webp|gif|bmp|heic|heif|svg)$/i.test(fname);
+      if (!isImgMime && !isImgExt) {
         notify("⚠️ దయచేసి Image (JPG/PNG/WEBP) ఫైల్ ఎంచుకోండి.");
+        try { inputEl.value = ""; } catch (e0) {}
         return;
       }
-      if (file.size > 2 * 1024 * 1024) {
-        notify("⚠️ మెనూ ఫోటో 2 MB లోపు ఉండాలి.");
+      if (file.size > 15 * 1024 * 1024) {
+        notify("⚠️ ఇమేజ్ ఫైల్ 15 MB లోపు ఉండాలి.");
+        try { inputEl.value = ""; } catch (e1) {}
         return;
       }
       const reader = new FileReader();
+      reader.onerror = function() {
+        notify("⚠️ ఫైల్ చదవడంలో లోపం జరిగింది (" + fname + "). వేరే ఫోటో లేదా URL ప్రయత్నించండి.");
+      };
       reader.onload = function() {
-        state.draftMenuPhotoData = String(reader.result || "");
-        state.draftMenuPhotoName = file.name || "menu_item.jpg";
-        if (state && state.counterRole) state.view = "counter";
-        var statusEl = document.getElementById("draftMenuPhotoStatus");
-        if (statusEl) {
-          statusEl.textContent = "✅ Photo Selected: " + state.draftMenuPhotoName;
-          statusEl.style.display = "block";
+        const raw = String(reader.result || "");
+        const commitPhoto = function(finalImg) {
+          state.draftMenuPhotoData = finalImg || raw;
+          state.draftMenuPhotoName = fname;
+          if (state && state.counterRole) state.view = "counter";
+          state.msg = "✅ ఫోటో సెలెక్ట్ అయింది: " + fname + " (" + kbSize + " KB) — ఇప్పుడు '+ Add Menu Item' నొక్కండి.";
+          renderApp();
+          var urlInp = document.getElementById("mItemPhotoUrl");
+          if (urlInp) urlInp.value = state.draftMenuPhotoData;
+          var statusEl = document.getElementById("draftMenuPhotoStatus");
+          if (statusEl) {
+            statusEl.style.display = "flex";
+            statusEl.style.alignItems = "center";
+            statusEl.style.gap = "8px";
+            statusEl.innerHTML = '<img src="' + esc(state.draftMenuPhotoData) + '" alt="' + esc(fname) + '" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1.5px solid #15803d;" /><span>✅ Photo Attached: ' + esc(fname) + ' (' + kbSize + ' KB)</span>';
+          }
+          try { inputEl.value = ""; } catch (e2) {}
+        };
+        if (typeof compressImageDataUrl === "function") {
+          compressImageDataUrl(raw, 480, 0.76).then(commitPhoto).catch(function() { commitPhoto(raw); });
+        } else {
+          commitPhoto(raw);
         }
       };
       reader.readAsDataURL(file);
