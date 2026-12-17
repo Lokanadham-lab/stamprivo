@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Separate Role Logins (Owner, Cashier, Executive, Admin, COM)</title>
+  <title>Stamprivo — Strict Per-Shop & Per-Cashier Separate Login</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3959,6 +3959,12 @@
       const todayStamps = todayLogs.reduce(function(acc, l) { return acc + (l.delta > 0 ? l.delta : 0); }, 0);
       const todayRedeems = todayLogs.filter(function(l) { return l.action === "REDEEM_REWARD"; }).length;
       const todayBills = todayLogs.reduce(function(acc, l) { return acc + Number(l.bill || 0); }, 0);
+      if (state.lockedShopId && state.lockedShopId !== shop.id) {
+        state.counterRole = null;
+        state.lockedShopId = null;
+        state.activeCashierId = null;
+        state.activeCashierName = null;
+      }
       const shopCusts = db.customers.filter(function(c) { return c.shop_id === shop.id; });
       const wa = (shop.whatsapp || SUPPORT_WA).replace(/\D/g, "");
       const rpt = "📊 *STAMPRIVO DAILY CLOSING SUMMARY*\n" +
@@ -6805,7 +6811,7 @@
 
       const customerSelectableShops = db.shops || [];
       const dropdownShops = customerSelectableShops.length ? customerSelectableShops : [shop];
-      if (dropdownShops.length > 1) {
+      if (dropdownShops.length > 1 && !(state.view === "counter" && state.counterRole)) {
         let orderedStores = dropdownShops.slice(0);
         if (state.sortNearestActive && state.custGpsLat && state.custGpsLng) {
           orderedStores.sort(function(a, b) {
@@ -6833,7 +6839,7 @@
                 }).join("")}
               </div>
             ` : ""}
-            <select style="margin-bottom:0;" onchange="state.activeShopId=this.value;state.customerId=null;state.counterFoundId=null;renderApp();">
+            <select style="margin-bottom:0;" onchange="state.activeShopId=this.value;state.customerId=null;state.counterFoundId=null;state.counterRole=null;state.lockedShopId=null;state.activeCashierId=null;state.activeCashierName=null;renderApp();">
               ${finalDropdownStores.map(function(s) {
                 let dTag = "";
                 if (state.custGpsLat && state.custGpsLng) {
@@ -7791,7 +7797,9 @@
               </form>
             ` : `
               <form onsubmit="loginCounterRoleSpecific(event, 'CASHIER')">
-                <label>🧾 Cashier PIN</label>
+                <label>🧾 Cashier ID (ఉదా: CSH-1, CSH-2)</label>
+                <input id="cntCashierId" type="text" placeholder="Enter Cashier ID (e.g. CSH-1)" required />
+                <label>🔑 Cashier PIN</label>
                 <input id="cntCashierPin" type="password" placeholder="Enter Cashier PIN" maxlength="8" required />
                 <button class="btn btn-primary" type="submit">🔓 Unlock Cashier POS</button>
               </form>
@@ -7813,7 +7821,7 @@
               <button type="button" class="btn-sm btn-warning" onclick="toggleShopProfileEdit('${esc(shop.id)}')">✏️ Edit Profile &amp; UPI</button>
               <button type="button" class="btn-sm btn-outline" onclick="state.showStandee=!state.showStandee;renderApp();">🖨️ Standee</button>
               <button type="button" class="btn-sm btn-outline" onclick="addShopToGoogleMapsBridge('${esc(shop.id)}')">📍 Maps List</button>
-              <button type="button" class="btn-sm btn-outline" onclick="state.counterRole=null;renderApp();">Lock</button>
+              <button type="button" class="btn-sm btn-outline" onclick="state.counterRole=null;state.lockedShopId=null;state.activeCashierId=null;state.activeCashierName=null;renderApp();">Lock</button>
             </div>
           </div>
 
@@ -9375,37 +9383,42 @@
         var ownPin = String(shop.owner_pin || "1234").trim();
         if (oPin === ownPin) {
           state.counterRole = "OWNER";
+          state.lockedShopId = shop.id;
           state.activeCashierId = "OWNER";
           state.activeCashierName = "Shop Owner";
           state.editingProfileShopId = null;
-          notify("🔓 Owner Panel Unlocked!");
+          notify("🔓 " + shop.name + " — Owner Panel Unlocked!");
         } else {
-          notify("❌ తప్పు Owner PIN! దయచేసి సరైన Shop Owner PIN ఎంటర్ చేయండి.");
+          notify("❌ తప్పు Owner PIN! దయచేసి ఈ షాపు Owner PIN ఎంటర్ చేయండి.");
         }
         return;
       }
       if (expectedRole === "CASHIER") {
+        var idInp = document.getElementById("cntCashierId");
         var cInp = document.getElementById("cntCashierPin");
+        var enteredId = String((idInp && idInp.value) || "").trim().toUpperCase();
         var cPin = String((cInp && cInp.value) || "").trim();
+        if (!enteredId) {
+          notify("⚠️ దయచేసి మీ Cashier ID (ఉదా: CSH-1) ఎంటర్ చేయండి.");
+          return;
+        }
         var cashiers = window.ensureShopCashierRegistry(shop);
         var matchedCashier = cashiers.find(function(c) {
-          return c && c.active !== false && String(c.pin || "").trim() === cPin;
+          return c && String(c.id || "").trim().toUpperCase() === enteredId && String(c.pin || "").trim() === cPin;
         });
-        if (!matchedCashier && String(shop.cashier_pin || "2222").trim() === cPin) {
-          matchedCashier = cashiers.find(function(c) { return c && c.active !== false; }) || cashiers[0];
+        if (!matchedCashier) {
+          notify("❌ తప్పు Cashier ID లేదా PIN! ఈ షాపుకు కేటాయించిన మీ సొంత Cashier ID & PIN ఎంటర్ చేయండి.");
+          return;
         }
-        if (matchedCashier) {
-          if (matchedCashier.active === false) {
-            notify("⛔ ఈ క్యాషియర్ ID (" + matchedCashier.id + ") Disabled లో ఉంది.");
-            return;
-          }
-          state.counterRole = "CASHIER";
-          state.activeCashierId = matchedCashier.id;
-          state.activeCashierName = matchedCashier.name;
-          notify("🔓 " + matchedCashier.id + " (" + matchedCashier.name + ") Cashier POS Unlocked!");
-        } else {
-          notify("❌ తప్పు Cashier PIN! దయచేసి సరైన Cashier PIN ఎంటర్ చేయండి.");
+        if (matchedCashier.active === false) {
+          notify("⛔ ఈ క్యాషియర్ ID (" + matchedCashier.id + ") Disabled లో ఉంది.");
+          return;
         }
+        state.counterRole = "CASHIER";
+        state.lockedShopId = shop.id;
+        state.activeCashierId = matchedCashier.id;
+        state.activeCashierName = matchedCashier.name;
+        notify("🔓 " + shop.name + " — " + matchedCashier.id + " (" + matchedCashier.name + ") Cashier POS Unlocked!");
       }
     };
 
