@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Instant Local + Cloud Sync & Show/Hide PIN/Passkey</title>
+  <title>Stamprivo — SMS & Print Receipt for All Phones</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -7004,6 +7004,7 @@
 
       app.innerHTML = html;
       try { window.wrapPasswordInputsWithShowHide(app); } catch (ePw) {}
+      try { if (typeof window.__stamprivoEnsureAllButtonsWired === "function") window.__stamprivoEnsureAllButtonsWired(); } catch (eBtn) {}
     }
     window.addEventListener("error", function(ev) {
       var appEl = document.getElementById("app");
@@ -8669,6 +8670,18 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
       const exObj = db.executives.find(function(x) { return x.id === state.execLoggedId; });
       const myShops = db.shops.filter(function(s) { return !s.onboarded_by || s.onboarded_by === exObj.id || state.execLoggedId === 'EXEC-101'; });
       const distMap = INDIA_ADMIN_DATA[state.locState] || {};
+      let out = `
+        <div class="card" style="background:#f8fafc; border-color:#93c5fd; padding:12px 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div>
+              <strong>🤝 ${esc(exObj ? exObj.name : "Executive")}</strong> <span class="badge badge-blue">${esc(exObj ? exObj.id : state.execLoggedId)}</span><br/>
+              <span class="muted">Executive Panel: Store Onboarding, QR Stand &amp; Courier మాత్రమే</span>
+            </div>
+            <button type="button" class="btn-sm btn-outline" onclick="state.execLoggedId=null;renderApp();">Lock</button>
+          </div>
+        </div>
+      `;
+      
       const districts = Object.keys(distMap);
       if (!state.customDistrictMode && districts.length && districts.indexOf(state.locDistrict) === -1) state.locDistrict = districts[0];
       const mandalMap = distMap[state.locDistrict] || {};
@@ -9585,6 +9598,497 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
           notify("❌ తప్పు COM PIN!");
         }
       }
+    };
+
+    window.runFullStamprivoAutoEngine = function() {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        if (!db || !Array.isArray(db.shops)) return;
+        var mutated = false;
+
+        // 1) Ensure every shop has a clean qr_code, slug, and Google Maps review URL
+        db.shops.forEach(function(s, idx) {
+          if (!s) return;
+          if (!s.qr_code) {
+            s.qr_code = "LDS" + String(idx + 1).padStart(3, "0");
+            mutated = true;
+          }
+          if (!s.slug) {
+            s.slug = String(s.name || "store").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + (idx + 1);
+            mutated = true;
+          }
+          if (!s.google_review_url && typeof buildAutoGoogleMapsReviewUrl === "function") {
+            var gUrl = buildAutoGoogleMapsReviewUrl(s);
+            if (gUrl) {
+              s.google_review_url = gUrl;
+              mutated = true;
+            }
+          }
+        });
+
+        // 2) Auto-restore remembered customer phone & link active card automatically
+        if (window.state) {
+          var savedPh = "";
+          try {
+            savedPh = String(localStorage.getItem("stamprivo_saved_cust_phone_v1") || "").replace(/\D/g, "").slice(-10);
+          } catch (eLs) {}
+          if (!window.state.customerPhone && savedPh.length === 10) {
+            window.state.customerPhone = savedPh;
+          }
+          if (window.state.customerPhone && window.state.customerPhone.length === 10 && !window.state.customerId && Array.isArray(db.customers)) {
+            var matchedCard = db.customers.find(function(c) {
+              return c && c.shop_id === window.state.activeShopId && String(c.phone || "").replace(/\D/g, "").slice(-10) === window.state.customerPhone;
+            });
+            if (matchedCard) {
+              window.state.customerId = matchedCard.id;
+            }
+          }
+        }
+
+        // 3) Auto-generate reward coupon codes for full cards & auto-reset expired stamp cards
+        (db.customers || []).forEach(function(c) {
+          if (!c) return;
+          var sh = db.shops.find(function(s) { return s && s.id === c.shop_id; });
+          if (!sh) return;
+          var maxS = Math.max(1, Number(sh.max_stamps || 8));
+          if (Number(c.stamps || 0) >= maxS && !c.reward_coupon_code && typeof window.getCustomerRewardCouponCode === "function") {
+            window.getCustomerRewardCouponCode(sh, c);
+            mutated = true;
+          }
+          if (Number(c.stamps || 0) > 0 && typeof getCardExpiryInfo === "function") {
+            var exp = getCardExpiryInfo(sh, c);
+            if (exp && exp.expired) {
+              c.stamps = 0;
+              if (typeof logStampActivity === "function") {
+                logStampActivity(db, sh, c, "AUTO_EXPIRY_RESET", 0, 0);
+              }
+              mutated = true;
+            }
+          }
+        });
+
+        if (mutated && typeof saveDB === "function") {
+          saveDB(db);
+        }
+      } catch (eAuto) {}
+    };
+
+    var __origRenderAppAuto = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      try { window.runFullStamprivoAutoEngine(); } catch (e0) {}
+      __origRenderAppAuto();
+      try {
+        if (typeof window.wrapPasswordInputsWithShowHide === "function") {
+          window.wrapPasswordInputsWithShowHide(document.getElementById("app"));
+        }
+      } catch (e1) {}
+    };
+
+    // Periodic background cloud pull every 20 seconds so multi-device/cloud state stays in sync automatically
+    if (!window.__STAMPRIVO_AUTO_SYNC_INTERVAL__) {
+      window.__STAMPRIVO_AUTO_SYNC_INTERVAL__ = setInterval(function() {
+        try {
+          if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+          var activeEl = document.activeElement;
+          var typing = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT");
+          if (!typing && typeof syncPullCloud === "function") {
+            syncPullCloud();
+          }
+        } catch (eInt) {}
+      }, 20000);
+    }
+
+    
+    window.renderOwnerOccasionAndAuditTools = function(db, shop) {
+      try {
+        if (!db || !shop) return "";
+        var shopCusts = (db.customers || []).filter(function(c) { return c && c.shop_id === shop.id; });
+        var occasionCusts = shopCusts.filter(function(c) {
+          return c && (c.bday || c.anniversary || c.special_occasion_title || c.special_occasion_date);
+        });
+        var shopLogs = (db.stampLogs || []).filter(function(l) { return l && l.shop_id === shop.id; });
+
+        var occHtml = "";
+        if (occasionCusts.length > 0) {
+          occHtml = `
+            <div class="card" style="background:#fdf2f8; border-color:#f9a8d4; margin-top:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                <h3 style="margin:0; color:#9d174d;">🎂 Customer Occasions &amp; Wishes (${occasionCusts.length})</h3>
+                <span class="badge badge-gold">Retention Boost</span>
+              </div>
+              <div class="muted" style="margin-bottom:8px;">కస్టమర్ల పుట్టినరోజు, వివాహ వార్షికోత్సవం లేదా ప్రత్యేక సందర్భాలకు ఒకే ట్యాప్‌తో WhatsApp శుభాకాంక్షలు పంపండి.</div>
+              ${occasionCusts.slice(0, 8).map(function(oc) {
+                var badges = (typeof window.getCustomerOccasionBadges === "function") ? window.getCustomerOccasionBadges(oc) : [];
+                var wishTxt = "🎉 Happy Special Day *${esc(oc.name)}*! Wishing you joy from *" + shop.name + "*. Visit us today for a special treat! (" + oc.stamps + "/" + (shop.max_stamps || 8) + " stamps)";
+                var cleanWish = "🎉 Happy Special Day *" + (oc.name || "Friend") + "*! Warm wishes from *" + shop.name + "* (" + (oc.stamps || 0) + "/" + (shop.max_stamps || 8) + " stamps).";
+                return `
+                  <div class="mycard-item" style="background:#fff; margin-bottom:6px;">
+                    <div style="font-size:11.5px;">
+                      <strong>${esc(oc.name)}</strong> (${esc(oc.phone)})<br/>
+                      <span class="muted">${esc(badges.join(" • "))}</span>
+                    </div>
+                    <a href="https://wa.me/91${esc(oc.phone)}?text=${encodeURIComponent(cleanWish)}" target="_blank" class="btn-sm btn-success" style="text-decoration:none;">📲 Send Wish</a>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          `;
+        }
+
+        var logHtml = "";
+        if (shopLogs.length > 0) {
+          logHtml = `
+            <div class="card" style="background:#f8fafc; border-color:#cbd5e1; margin-top:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                <h3 style="margin:0;">🧾 Recent Stamp &amp; Counter Audit Log (${shopLogs.length})</h3>
+                <button type="button" class="btn-sm btn-outline" onclick="sendTodayClosingSummaryWhatsApp('${esc(shop.id)}')">📊 Shift Summary WA</button>
+              </div>
+              ${shopLogs.slice(0, 6).map(function(l) {
+                var d = Number(l.delta || 0);
+                var dBadge = d > 0 ? "badge-green" : (d < 0 ? "badge-red" : "badge-blue");
+                return `
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed #e2e8f0; font-size:11.5px;">
+                    <div>
+                      <strong>${esc(l.cust_name || "Customer")}</strong> ${l.cust_phone ? ("(" + esc(l.cust_phone) + ")") : ""}
+                      &bull; <span class="badge ${dBadge}">${d > 0 ? ("+" + d) : d}</span>
+                      <div class="muted" style="font-size:10.5px;">${esc(l.action || "")} ${l.bill_no ? ("• Bill #" + esc(l.bill_no)) : ""} ${l.bill ? ("• ₹" + esc(l.bill)) : ""} • By ${esc(l.cashier_id || l.role || "COUNTER")} • ${esc(l.time_str || "")}</div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          `;
+        }
+
+        return occHtml + logHtml;
+      } catch (e) {
+        return "";
+      }
+    };
+
+    var __origRenderAppImp = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      __origRenderAppImp();
+      try {
+        var appEl = document.getElementById("app");
+        if (!appEl) return;
+        var prevImp = document.getElementById("v120-important-owner-tools");
+        if (prevImp && prevImp.parentNode) prevImp.parentNode.removeChild(prevImp);
+        var db = getDB();
+        var shop = db.shops.find(function(s) { return s.id === state.activeShopId; }) || db.shops[0];
+        if (!shop) return;
+        if (state.view === "counter" && state.counterRole === "OWNER") {
+          var extraWrap = document.createElement("div");
+          extraWrap.id = "v120-important-owner-tools";
+          extraWrap.innerHTML = window.renderOwnerOccasionAndAuditTools(db, shop);
+          appEl.appendChild(extraWrap);
+        }
+      } catch (eImp) {}
+    };
+
+    
+    window.quickEnrollWalkInInPos = function(shopId) {
+      try {
+        var db = getDB();
+        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
+        if (!shop) return;
+        var nEl = document.getElementById("posWalkInName_" + shop.id);
+        var pEl = document.getElementById("posWalkInPhone_" + shop.id);
+        var bEl = document.getElementById("posWalkInBill_" + shop.id);
+        var name = String((nEl && nEl.value) || "").trim();
+        var phone = cleanPhone((pEl && pEl.value) || "");
+        var bill = Number((bEl && bEl.value) || 0);
+        if (!name || phone.length !== 10) {
+          notify("⚠️ దయచేసి Walk-In కస్టమర్ పేరు మరియు 10-అంకెల ఫోన్ నంబర్ ఎంటర్ చేయండి.");
+          return;
+        }
+        var existing = (db.customers || []).find(function(c) {
+          return c && c.shop_id === shop.id && cleanPhone(c.phone) === phone;
+        });
+        var step = Math.max(10, Number(shop.bill_step || 100));
+        var earned = bill > 0 ? (Math.max(1, Math.floor(bill / step)) * (shop.happy_hour ? 2 : 1)) : 1;
+        var maxS = Math.max(2, Number(shop.max_stamps || 8));
+
+        if (!existing) {
+          existing = {
+            id: "cust-" + Date.now(),
+            shop_id: shop.id,
+            name: name,
+            phone: phone,
+            stamps: Math.min(maxS, earned),
+            total_visits: 1,
+            rewards_won: 0,
+            last_bill: bill > 0 ? bill : 0,
+            last_visit_ts: Date.now(),
+            last_stamp_ts: Date.now(),
+            referrals: 0
+          };
+          db.customers.push(existing);
+        } else {
+          existing.name = name || existing.name;
+          existing.stamps = Math.min(maxS, Number(existing.stamps || 0) + earned);
+          existing.total_visits = Number(existing.total_visits || 0) + 1;
+          if (bill > 0) existing.last_bill = bill;
+          existing.last_visit_ts = Date.now();
+          existing.last_stamp_ts = Date.now();
+        }
+        if (typeof logStampActivity === "function") {
+          logStampActivity(db, shop, existing, "WALKIN_QUICK_STAMP", earned, bill);
+        }
+        if (nEl) nEl.value = "";
+        if (pEl) pEl.value = "";
+        if (bEl) bEl.value = "";
+        state.counterFoundId = existing.id;
+        state.counterSearch = existing.phone;
+        saveDB(db);
+        if (typeof syncUpsert === "function") syncUpsert("customers", existing);
+        notify("✅ Walk-In Card Ready: " + existing.name + " (" + existing.phone + ") → +" + earned + " Stamp(s) [" + existing.stamps + "/" + maxS + "]");
+      } catch (e) {}
+    };
+
+    window.renderOwnerWalkInAndWinBackTools = function(db, shop) {
+      try {
+        if (!db || !shop) return "";
+        var shopCusts = (db.customers || []).filter(function(c) { return c && c.shop_id === shop.id; });
+        var nowMs = Date.now();
+        var lapsedDaysMs = 15 * 24 * 60 * 60 * 1000;
+        var lapsedCusts = shopCusts.filter(function(c) {
+          if (!c) return false;
+          var lastTs = Number(c.last_visit_ts || c.last_stamp_ts || 0);
+          return (lastTs > 0 && (nowMs - lastTs) >= lapsedDaysMs) || Number(c.total_visits || 0) === 1;
+        });
+
+        return `
+          <div class="card" style="background:#f0fdf4; border-color:#86efac; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <h3 style="margin:0; color:#166534;">⚡ Walk-In Quick Card &amp; Stamp</h3>
+              <span class="badge badge-green">Instant POS</span>
+            </div>
+            <div class="muted" style="margin-bottom:8px;">కొత్త కస్టమర్ వచ్చినప్పుడు పేరు + 10-అంకెల ఫోన్ నంబర్ (మరియు ఆప్షనల్ బిల్లు ₹) ఇస్తే వెంటనే కార్డ్ క్రియేట్ చేసి స్టాంపు వేస్తుంది.</div>
+            <div class="row">
+              <input id="posWalkInName_${esc(shop.id)}" type="text" placeholder="Customer Name (పేరు)" style="margin-bottom:6px;" />
+              <input id="posWalkInPhone_${esc(shop.id)}" type="tel" maxlength="10" placeholder="10-Digit Mobile" style="margin-bottom:6px;" />
+            </div>
+            <div class="row">
+              <input id="posWalkInBill_${esc(shop.id)}" type="number" min="1" placeholder="Bill Amount ₹ (Optional)" style="margin-bottom:6px;" />
+              <button type="button" class="btn btn-success" onclick="quickEnrollWalkInInPos('${esc(shop.id)}')">🚀 Create Card &amp; Add Stamp</button>
+            </div>
+          </div>
+
+          <div class="card" style="background:#fffbeb; border-color:#fcd34d; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <h3 style="margin:0; color:#92400e;">🔔 Repeat / Win-Back Customers (${lapsedCusts.length})</h3>
+              <span class="badge badge-gold">WhatsApp Ping</span>
+            </div>
+            <div class="muted" style="margin-bottom:8px;">తిరిగి రప్పించాల్సిన లేదా ఫాలో-అప్ చేయాల్సిన కస్టమర్లకు ఒకే క్లిక్‌తో WhatsApp రిమైండర్ పంపండి.</div>
+            ${lapsedCusts.length ? lapsedCusts.slice(0, 6).map(function(lc) {
+              var pingMsg = "👋 Hello *" + (lc.name || "Customer") + "*, we miss you at *" + shop.name + "*! You have *" + (lc.stamps || 0) + "/" + (shop.max_stamps || 8) + "* stamps. Visit us soon!";
+              return `
+                <div class="mycard-item" style="background:#fff; margin-bottom:6px;">
+                  <div style="font-size:11.5px;">
+                    <strong>${esc(lc.name)}</strong> (${esc(lc.phone)})<br/>
+                    <span class="muted">Stamps: <strong>${lc.stamps || 0}/${shop.max_stamps || 8}</strong> • Visits: ${lc.total_visits || 0}</span>
+                  </div>
+                  <a href="https://wa.me/91${esc(lc.phone)}?text=${encodeURIComponent(pingMsg)}" target="_blank" class="btn-sm btn-warning" style="text-decoration:none;">📲 Win-Back WA</a>
+                </div>
+              `;
+            }).join("") : `<div class="muted">ప్రస్తుతం ఫాలో-అప్ చేయాల్సిన కస్టమర్లు లేరు.</div>`}
+          </div>
+        `;
+      } catch (e) {
+        return "";
+      }
+    };
+
+    var __origRenderAppSuite = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      __origRenderAppSuite();
+      try {
+        var appEl = document.getElementById("app");
+        if (!appEl) return;
+        var prevSuite = document.getElementById("v121-business-suite");
+        if (prevSuite && prevSuite.parentNode) prevSuite.parentNode.removeChild(prevSuite);
+        var db = getDB();
+        var shop = db.shops.find(function(s) { return s.id === state.activeShopId; }) || db.shops[0];
+        if (!shop) return;
+        if (state.view === "counter" && state.counterRole === "OWNER") {
+          var sWrap = document.createElement("div");
+          sWrap.id = "v121-business-suite";
+          sWrap.innerHTML = window.renderOwnerWalkInAndWinBackTools(db, shop);
+          appEl.appendChild(sWrap);
+        }
+      } catch (eSuite) {}
+    };
+
+    
+    window.buildCustomerStampSummaryMessage = function(shop, cust) {
+      var stName = (shop && shop.name) || "Stamprivo Store";
+      var cName = (cust && cust.name) || "Customer";
+      var cPhone = String((cust && cust.phone) || "").replace(/\D/g, "").slice(-10);
+      var maxS = Math.max(1, Number((shop && shop.max_stamps) || 8));
+      var curS = Math.max(0, Number((cust && cust.stamps) || 0));
+      var remS = Math.max(0, maxS - curS);
+      var rwCode = (curS >= maxS && typeof window.getCustomerRewardCouponCode === "function")
+        ? window.getCustomerRewardCouponCode(shop, cust)
+        : "";
+      var line1 = stName + " - Stamp Card Update for " + cName + (cPhone ? (" (" + cPhone + ")") : "") + ".";
+      var line2 = "Current Stamps: " + curS + "/" + maxS + (remS > 0 ? (" | " + remS + " more for reward.") : " | Reward Unlocked!" + (rwCode ? (" Code: " + rwCode) : ""));
+      var line3 = (shop && shop.tagline) ? ("Offer: " + shop.tagline) : "";
+      return [line1, line2, line3].filter(Boolean).join(" ");
+    };
+
+    window.sendCustomerStampSms = function(shopId, custId) {
+      try {
+        var db = getDB();
+        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
+        var cust = (db.customers || []).find(function(c) { return c && c.id === custId; });
+        if (!shop || !cust) {
+          notify("⚠️ కస్టమర్ కార్డ్ వివరాలు లభించలేదు.");
+          return;
+        }
+        var ph = cleanPhone(cust.phone || "");
+        if (ph.length !== 10) {
+          notify("⚠️ చెల్లుబాటు అయ్యే 10-అంకెల ఫోన్ నంబర్ అవసరం.");
+          return;
+        }
+        var smsBody = window.buildCustomerStampSummaryMessage(shop, cust);
+        var smsUri = "sms:+91" + ph + "?body=" + encodeURIComponent(smsBody);
+        try {
+          var a = document.createElement("a");
+          a.href = smsUri;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function() { if (a && a.parentNode) a.parentNode.removeChild(a); }, 250);
+        } catch (eA) {
+          window.location.href = smsUri;
+        }
+        notify("📩 SMS Composer ఓపెన్ అయింది (" + cust.name + " • " + ph + ")");
+      } catch (e) {}
+    };
+
+    window.printCustomerStampSlip = function(shopId, custId) {
+      try {
+        var db = getDB();
+        var shop = (db.shops || []).find(function(s) { return s && s.id === shopId; }) || db.shops[0];
+        var cust = (db.customers || []).find(function(c) { return c && c.id === custId; });
+        if (!shop || !cust) {
+          notify("⚠️ రసీదు ప్రింట్ చేయడానికి కస్టమర్ కార్డ్ ఎంచుకోండి.");
+          return;
+        }
+        var maxS = Math.max(1, Number(shop.max_stamps || 8));
+        var curS = Math.max(0, Number(cust.stamps || 0));
+        var remS = Math.max(0, maxS - curS);
+        var rwCode = (curS >= maxS && typeof window.getCustomerRewardCouponCode === "function")
+          ? window.getCustomerRewardCouponCode(shop, cust)
+          : "";
+        var cleanArea = (typeof formatCleanAreaLabel === "function") ? formatCleanAreaLabel(shop.village_area || "", shop.district || "") : (shop.village_area || "");
+        var nowStr = new Date().toLocaleString();
+
+        var slipHtml = `<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Stamp Receipt - ${esc(cust.name)}</title>
+<style>
+  @page { size: auto; margin: 8mm; }
+  body { margin: 0; padding: 14px; background: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; }
+  .slip { width: 100%; max-width: 320px; border: 2px dashed #0f172a; border-radius: 14px; padding: 14px; background: #ffffff; color: #0f172a; }
+  .hdr { text-align: center; border-bottom: 1.5px dashed #cbd5e1; padding-bottom: 10px; margin-bottom: 10px; }
+  .st-name { font-size: 16px; font-weight: 900; }
+  .st-sub { font-size: 11px; color: #475569; margin-top: 2px; }
+  .row-line { display: flex; justify-content: space-between; font-size: 12.5px; margin: 6px 0; }
+  .big-stamps { text-align: center; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 10px; margin: 10px 0; }
+  .big-val { font-size: 22px; font-weight: 900; color: #1d4ed8; }
+  .rw-box { text-align: center; background: #fef3c7; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 8px; margin-top: 8px; font-size: 12px; font-weight: 800; color: #92400e; }
+  .ftr { text-align: center; font-size: 10.5px; color: #475569; border-top: 1.5px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; }
+  .no-print { margin-top: 14px; display: flex; gap: 8px; }
+  .pbtn { padding: 8px 14px; border-radius: 8px; border: none; font-weight: 700; cursor: pointer; }
+  @media print { .no-print { display: none !important; } body { padding: 0; } }
+</style>
+</head>
+<body>
+  <div class="slip">
+    <div class="hdr">
+      <div class="st-name">${esc(shop.name)}</div>
+      <div class="st-sub">${esc(cleanArea)} &bull; QR: ${esc(shop.qr_code || "")}</div>
+      <div class="st-sub">${esc(nowStr)}</div>
+    </div>
+    <div class="row-line"><span>Customer:</span><strong>${esc(cust.name)}</strong></div>
+    <div class="row-line"><span>Mobile:</span><strong>${esc(cust.phone)}</strong></div>
+    <div class="row-line"><span>Total Visits:</span><strong>${Number(cust.total_visits || 0)}</strong></div>
+    <div class="big-stamps">
+      <div style="font-size:11px; font-weight:700; color:#334155;">STAMP BALANCE</div>
+      <div class="big-val">${curS} / ${maxS} Stamps</div>
+      <div style="font-size:11.5px; font-weight:700; color:#15803d; margin-top:3px;">${remS > 0 ? ("Reward కు ఇంకా " + remS + " Stamp(s) అవసరం") : "🎉 Reward Unlocked!"}</div>
+    </div>
+    ${shop.tagline ? `<div class="row-line"><span>Reward Offer:</span><strong>${esc(shop.tagline)}</strong></div>` : ""}
+    ${rwCode ? `<div class="rw-box">Reward Coupon Code: ${esc(rwCode)}</div>` : ""}
+    <div class="ftr">Thank You! Keep Mobile Number Active for Loyalty Rewards.</div>
+  </div>
+  <div class="no-print">
+    <button class="pbtn" style="background:#0f172a; color:#fff;" onclick="window.print()">🖨️ Print Slip</button>
+    <button class="pbtn" style="background:#e2e8f0; color:#0f172a;" onclick="window.close()">✕ Close</button>
+  </div>
+</body>
+</html>`;
+
+        var win = window.open("", "_blank");
+        if (win && win.document) {
+          win.document.open();
+          win.document.write(slipHtml);
+          win.document.close();
+        } else {
+          var blob = new Blob([slipHtml], { type: "text/html;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+        }
+      } catch (e) {}
+    };
+
+    window.renderCounterSmsAndReceiptBar = function(shop, cust) {
+      if (!shop || !cust) return "";
+      var maxS = Math.max(1, Number(shop.max_stamps || 8));
+      var curS = Math.max(0, Number(cust.stamps || 0));
+      var remS = Math.max(0, maxS - curS);
+      return `
+        <div style="margin-top:8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px;">
+          <div style="font-size:12px; font-weight:800; color:#0f172a;">
+            🧾 ${esc(cust.name)} (${esc(cust.phone)}) &mdash; <span class="badge badge-blue">${curS}/${maxS} Stamps</span>
+            ${remS > 0 ? `<span class="badge badge-green" style="margin-left:4px;">${remS} left for reward</span>` : `<span class="badge badge-gold" style="margin-left:4px;">Reward Ready!</span>`}
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="sendCustomerStampSms('${esc(shop.id)}', '${esc(cust.id)}')">📩 Send SMS (Non-WA)</button>
+            <button type="button" class="btn btn-dark btn-sm" onclick="printCustomerStampSlip('${esc(shop.id)}', '${esc(cust.id)}')">🖨️ Print Receipt Slip</button>
+          </div>
+        </div>
+      `;
+    };
+
+    var __origRenderAppSmsSlip = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      __origRenderAppSmsSlip();
+      try {
+        var appEl = document.getElementById("app");
+        if (!appEl) return;
+        var prevSlipCard = document.getElementById("v122-sms-receipt-card");
+        if (prevSlipCard && prevSlipCard.parentNode) prevSlipCard.parentNode.removeChild(prevSlipCard);
+        var db = getDB();
+        var shop = db.shops.find(function(s) { return s.id === state.activeShopId; }) || db.shops[0];
+        if (!shop) return;
+        if (state.view === "counter" && state.counterRole) {
+          var targetCust = (db.customers || []).find(function(c) { return c && c.id === state.counterFoundId; }) ||
+                           (db.customers || []).find(function(c) { return c && c.shop_id === shop.id; });
+          if (targetCust) {
+            var slipWrap = document.createElement("div");
+            slipWrap.id = "v122-sms-receipt-card";
+            slipWrap.className = "card";
+            slipWrap.style.borderColor = "#93c5fd";
+            slipWrap.innerHTML = `<h3 style="margin:0 0 4px;">📩 SMS &amp; Print Receipt (Non-WhatsApp Phones)</h3><div class="muted">WhatsApp లేని చిన్న ఫోన్ కస్టమర్లకు SMS పంపడానికి లేదా రసీదు ప్రింట్ చేయడానికి ఉపయోగించండి.</div>` + window.renderCounterSmsAndReceiptBar(shop, targetCust);
+            appEl.appendChild(slipWrap);
+          }
+        }
+      } catch (eSlip) {}
     };
 
     function __stamprivoSafeBootRender() {
