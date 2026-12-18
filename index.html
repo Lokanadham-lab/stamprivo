@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Scan QR & Pay (v134)</title>
+  <title>Stamprivo — Scan QR Only Mode (v135)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3933,23 +3933,11 @@
           window.state.selectedPayTarget = payId;
           window.state.selectedPayLabel = payId ? ("Shop UPI: " + payId) : "Store QR";
         }
-        if (payId && payId.indexOf("@") !== -1) {
-          var upiUrl = window.buildCleanUpiIntentLink(payId, shop.name, amt);
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(payId).catch(function() {});
-          }
-          if (typeof notify === "function") {
-            notify("📷 Scan QR & Pay: " + payId + (amt > 0 ? (" • ₹" + amt) : "") + " — UPI యాప్ ఓపెన్ అవుతోంది (డిక్లైన్ వస్తే Full-Screen QR వాడండి).");
-          }
-          if (upiUrl) {
-            var a = document.createElement("a");
-            a.href = upiUrl;
-            a.rel = "noopener noreferrer";
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(function() { if (a && a.parentNode) a.parentNode.removeChild(a); }, 300);
-          }
-          return;
+        if (payId && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(payId).catch(function() {});
+        }
+        if (typeof notify === "function") {
+          notify("📷 Full QR ఓపెన్ అయింది — PhonePe / GPay / Paytm లో Scan QR ద్వారా ఈ కోడ్‌ను స్కాన్ చేసి పేమెంట్ చేయండి" + (amt > 0 ? (" (₹" + amt + ")") : "") + ".");
         }
         window.openFullScreenQrModal(shop.id);
       } catch (e) {}
@@ -11319,7 +11307,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
     // =========================================================================
     // STAMPRIVO v132: PLATFORM DETAILS / ABOUT EDITOR (ADMIN / COM PANEL)
     // =========================================================================
-    window.STAMPRIVO_PLATFORM_VERSION = "v134";
+    window.STAMPRIVO_PLATFORM_VERSION = "v135";
 
     // Dedicated localStorage lock for Platform Details (`stamprivo_platform_info_v1`)
     window.PLATFORM_INFO_LOCK_KEY = "stamprivo_platform_info_v1";
