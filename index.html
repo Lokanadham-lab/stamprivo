@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Complete Suite (Store Info, About & Automation)</title>
+  <title>Stamprivo — Platform Editor, Store Info & Automation Suite</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11263,6 +11263,179 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
             } else {
               appEl.appendChild(infoBar);
             }
+          }
+        }
+      } catch (eUi) {}
+    };
+
+
+    // =========================================================================
+    // STAMPRIVO v132: PLATFORM DETAILS / ABOUT EDITOR (ADMIN / COM PANEL)
+    // =========================================================================
+    window.STAMPRIVO_PLATFORM_VERSION = "v132";
+
+    window.getPlatformInfo = function(db) {
+      var d = db || ((typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__) || {};
+      var p = d.platformInfo || {};
+      return {
+        name: p.name || "Stamprivo Enterprise",
+        operator: p.operator || "LOKANADH DIGITAL SERVICES",
+        location: p.location || "Visakhapatnam, Andhra Pradesh, India",
+        whatsapp: p.whatsapp || "917013094056",
+        email: p.email || "",
+        tagline: p.tagline || "Digital Loyalty & Cross-Promo Platform",
+        description: p.description || "Stamprivo అనేది లోకల్ వ్యాపారాలు మరియు కస్టమర్లను కలిపే ఆల్-ఇన్-వన్ Digital Loyalty Stamp Card, QR Menu, Direct UPI Payment & All-India Cross-Promotion Platform."
+      };
+    };
+
+    window.savePlatformInfoFromAdmin = function(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        if (!db) return;
+        var g = function(id) { var el = document.getElementById(id); return el ? el.value : ""; };
+        var waRaw = String(g("platInfoWaInp") || "917013094056").replace(/\D/g, "");
+        if (waRaw.length === 10) waRaw = "91" + waRaw;
+        db.platformInfo = {
+          name: String(g("platInfoNameInp") || "Stamprivo Enterprise").trim() || "Stamprivo Enterprise",
+          operator: String(g("platInfoOpInp") || "LOKANADH DIGITAL SERVICES").trim() || "LOKANADH DIGITAL SERVICES",
+          location: String(g("platInfoLocInp") || "Visakhapatnam, Andhra Pradesh, India").trim(),
+          whatsapp: waRaw || "917013094056",
+          email: String(g("platInfoEmailInp") || "").trim(),
+          tagline: String(g("platInfoTagInp") || "").trim(),
+          description: String(g("platInfoDescInp") || "").trim()
+        };
+        if (typeof saveDB === "function") saveDB(db);
+        window.applyPlatformInfoToFooter(db);
+        if (typeof notify === "function") notify("✅ Platform Details & About సమాచారం అప్‌డేట్ అయింది!");
+      } catch (err) {}
+    };
+
+    window.applyPlatformInfoToFooter = function(db) {
+      try {
+        var info = window.getPlatformInfo(db);
+        var ft = document.querySelector(".footer-brand");
+        if (ft) {
+          ft.innerHTML = "<strong>" + esc(info.name) + " &mdash; " + esc(info.tagline || "Loyalty & Cross-Promo Platform") + "</strong><br/>Operated by <strong>" + esc(info.operator) + "</strong> &bull; " + esc(info.location);
+        }
+      } catch (e) {}
+    };
+
+    window.renderPlatformDetailsEditorCard = function(db) {
+      var info = window.getPlatformInfo(db);
+      return `
+        <div class="card" style="background:#fffbeb; border:1.5px solid #f59e0b; margin-top:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <div>
+              <h3 style="margin:0; color:#92400e;">🏢 Platform Details &amp; About Editor</h3>
+              <div class="muted">ఇక్కడ మార్చే వివరాలు <strong>About Modal</strong>, <strong>Footer</strong>, మరియు <strong>Support WhatsApp</strong> లో ఆటోమేటిక్‌గా అప్‌డేట్ అవుతాయి.</div>
+            </div>
+            <button type="button" class="btn-sm btn-outline" onclick="openAboutStamprivoModal()">👁️ Preview About</button>
+          </div>
+          <form onsubmit="savePlatformInfoFromAdmin(event)">
+            <div class="row">
+              <div>
+                <label>Platform Name</label>
+                <input id="platInfoNameInp" type="text" value="${esc(info.name)}" required />
+              </div>
+              <div>
+                <label>Operated By (Company / Brand)</label>
+                <input id="platInfoOpInp" type="text" value="${esc(info.operator)}" required />
+              </div>
+            </div>
+            <div class="row">
+              <div>
+                <label>Support WhatsApp (10 or 12 digits)</label>
+                <input id="platInfoWaInp" type="tel" value="${esc(info.whatsapp)}" required />
+              </div>
+              <div>
+                <label>Support Email (Optional)</label>
+                <input id="platInfoEmailInp" type="email" value="${esc(info.email)}" placeholder="support@stamprivo.in" />
+              </div>
+            </div>
+            <label>Headquarters / Location</label>
+            <input id="platInfoLocInp" type="text" value="${esc(info.location)}" />
+            <label>Short Tagline (Footer)</label>
+            <input id="platInfoTagInp" type="text" value="${esc(info.tagline)}" />
+            <label>About Platform Description</label>
+            <textarea id="platInfoDescInp" rows="3" style="margin-bottom:9px;">${esc(info.description)}</textarea>
+            <button type="submit" class="btn btn-warning">💾 Save Platform Details &amp; Update Live</button>
+          </form>
+        </div>
+      `;
+    };
+
+    // Upgrade `openAboutStamprivoModal` to read dynamically from `getPlatformInfo()`
+    window.openAboutStamprivoModal = function() {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var info = window.getPlatformInfo(db);
+        var shopCount = (db && Array.isArray(db.shops)) ? db.shops.length : 0;
+        var custCount = (db && Array.isArray(db.customers)) ? db.customers.length : 0;
+        var pillEl = document.getElementById("cloudPill");
+        var syncStatus = pillEl ? pillEl.textContent : "SYNC";
+        var waLink = "https://wa.me/" + encodeURIComponent(info.whatsapp) + "?text=" + encodeURIComponent("Hello " + info.name + " Support!");
+
+        var root = document.getElementById("stamprivo-about-modal-root");
+        if (!root) {
+          root = document.createElement("div");
+          root.id = "stamprivo-about-modal-root";
+          document.body.appendChild(root);
+        }
+
+        root.innerHTML = `
+          <div style="position:fixed; inset:0; background:rgba(15,23,42,0.68); z-index:9999; display:flex; align-items:center; justify-content:center; padding:12px; overflow-y:auto;" onclick="if(event.target===this) closeAboutStamprivoModal();">
+            <div style="background:#ffffff; border:2.5px solid #f59e0b; border-radius:18px; width:100%; max-width:480px; max-height:90vh; overflow-y:auto; padding:16px; box-shadow:0 24px 50px rgba(0,0,0,0.38);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                <div>
+                  <span class="badge badge-gold">ABOUT PLATFORM</span>
+                  <h3 style="margin:4px 0 0; color:#0f172a;">${esc(info.name)}</h3>
+                </div>
+                <button type="button" class="btn-sm btn-outline" onclick="closeAboutStamprivoModal()">✕</button>
+              </div>
+
+              <div style="font-size:12.5px; color:#334155; line-height:1.5; margin-bottom:10px;">
+                ${esc(info.description)}
+              </div>
+
+              <div class="kpi-grid" style="margin-bottom:10px;">
+                <div class="kpi-box"><div class="kpi-val">${shopCount}</div><div class="kpi-lbl">Partner Stores</div></div>
+                <div class="kpi-box"><div class="kpi-val">${custCount}</div><div class="kpi-lbl">Loyalty Cards</div></div>
+              </div>
+
+              <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:#1e3a8a;">
+                <div><strong>Operated by:</strong> ${esc(info.operator)}</div>
+                <div><strong>Location:</strong> ${esc(info.location)}</div>
+                ${info.email ? `<div><strong>Email:</strong> ${esc(info.email)}</div>` : ""}
+                <div><strong>App Version:</strong> ${esc(window.STAMPRIVO_PLATFORM_VERSION || 'v132')} &bull; <strong>Sync:</strong> ${esc(syncStatus)}</div>
+              </div>
+
+              <div class="row">
+                <a href="${esc(waLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm" style="text-decoration:none;">💬 Support WhatsApp</a>
+                <button type="button" class="btn btn-dark btn-sm" onclick="closeAboutStamprivoModal()">Close</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (e) {}
+    };
+
+    // Inject Platform Details Editor inside Admin / COM panel & keep footer synced
+    var __origRenderAppV131 = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      __origRenderAppV131();
+      try {
+        var dbNow = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        window.applyPlatformInfoToFooter(dbNow);
+        if (window.state && window.state.view === "admin") {
+          var prevPlatEd = document.getElementById("v132-platform-editor-wrap");
+          if (prevPlatEd && prevPlatEd.parentNode) prevPlatEd.parentNode.removeChild(prevPlatEd);
+          var rootApp = document.getElementById("app");
+          if (rootApp) {
+            var wrap = document.createElement("div");
+            wrap.id = "v132-platform-editor-wrap";
+            wrap.innerHTML = window.renderPlatformDetailsEditorCard(dbNow);
+            rootApp.appendChild(wrap);
           }
         }
       } catch (eUi) {}
