@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — All-Panels Automation & All-India Geo-Ads Suite</title>
+  <title>Stamprivo — Complete Suite (Store Info, About & Automation)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11018,6 +11018,254 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
           rootApp.appendChild(studioWrap);
         }
       } catch (eStudio) {}
+    };
+
+
+    // =========================================================================
+    // STAMPRIVO v131: STORE INFO MODAL & ABOUT STAMPRIVO MODAL
+    // =========================================================================
+    window.STAMPRIVO_INFO_VERSION = "v131";
+
+    window.getStoreRatingsSummary = function(db, shopId) {
+      try {
+        var list = ((db && Array.isArray(db.feedbacks)) ? db.feedbacks : []).filter(function(f) {
+          return f && (!shopId || f.shop_id === shopId);
+        });
+        if (!list.length) return { count: 0, avg: "5.0", recent: [] };
+        var sum = list.reduce(function(acc, f) { return acc + Number(f.rating || 5); }, 0);
+        return {
+          count: list.length,
+          avg: (sum / list.length).toFixed(1),
+          recent: list.slice(0, 3)
+        };
+      } catch (e) {
+        return { count: 0, avg: "5.0", recent: [] };
+      }
+    };
+
+    window.closeStoreInfoModal = function() {
+      var r = document.getElementById("stamprivo-store-info-modal-root");
+      if (r) r.innerHTML = "";
+    };
+
+    window.openStoreInfoModal = function(shopId) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var shop = (db && Array.isArray(db.shops) && (db.shops.find(function(s) { return s && s.id === shopId; }) || db.shops[0])) || null;
+        if (!shop) return;
+
+        var cleanAddr = (typeof formatCleanAreaLabel === "function")
+          ? formatCleanAreaLabel(shop.village_area, shop.district)
+          : (shop.village_area || shop.district || "");
+        var fullAddr = [cleanAddr, shop.mandal, shop.state].filter(Boolean).join(", ");
+        var dirUrl = (typeof buildGoogleMapsDirectionsUrl === "function")
+          ? buildGoogleMapsDirectionsUrl(shop)
+          : ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(shop.name + " " + fullAddr));
+        var waDigits = String(shop.whatsapp || "917013094056").replace(/\D/g, "");
+        if (waDigits.length === 10) waDigits = "91" + waDigits;
+        var storeUrl = (typeof window.buildStamprivoStoreQrUrl === "function")
+          ? window.buildStamprivoStoreQrUrl(shop)
+          : ((window.location.href || "").split("?")[0]);
+        var ratings = window.getStoreRatingsSummary(db, shop.id);
+        var isOpen = shop.is_open !== false;
+        var cust = (db && Array.isArray(db.customers) && window.state)
+          ? db.customers.find(function(c) { return c && c.id === window.state.customerId && c.shop_id === shop.id; })
+          : null;
+        var maxS = Number(shop.max_stamps || 8);
+        var rewardCode = (cust && Number(cust.stamps || 0) >= maxS && typeof window.getCustomerRewardCouponCode === "function")
+          ? window.getCustomerRewardCouponCode(shop, cust)
+          : "";
+
+        var root = document.getElementById("stamprivo-store-info-modal-root");
+        if (!root) {
+          root = document.createElement("div");
+          root.id = "stamprivo-store-info-modal-root";
+          document.body.appendChild(root);
+        }
+
+        root.innerHTML = `
+          <div style="position:fixed; inset:0; background:rgba(15,23,42,0.68); z-index:9999; display:flex; align-items:center; justify-content:center; padding:12px; overflow-y:auto;" onclick="if(event.target===this) closeStoreInfoModal();">
+            <div style="background:#ffffff; border:2.5px solid #1d4ed8; border-radius:18px; width:100%; max-width:480px; max-height:90vh; overflow-y:auto; padding:16px; box-shadow:0 24px 50px rgba(0,0,0,0.38);">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px;">
+                <div>
+                  <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">
+                    <span class="badge ${isOpen ? 'badge-green' : 'badge-red'}">${isOpen ? '🟢 OPEN NOW' : '🔴 CLOSED'}</span>
+                    <span class="badge badge-blue">${esc(shop.category || 'Retail')}</span>
+                    <span class="badge badge-gold">QR: ${esc(shop.qr_code || '')}</span>
+                  </div>
+                  <h3 style="margin:0; color:#0f172a; font-size:17px;">${esc(shop.name)}</h3>
+                </div>
+                <button type="button" class="btn-sm btn-outline" onclick="closeStoreInfoModal()">✕</button>
+              </div>
+
+              ${shop.daily_notice ? `
+                <div style="background:#fef3c7; border:1px solid #f59e0b; border-radius:10px; padding:8px 10px; font-size:12px; font-weight:800; color:#78350f; margin-bottom:10px;">
+                  📢 ${esc(shop.daily_notice)}
+                </div>
+              ` : ""}
+
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12.5px; color:#334155;">
+                <div style="margin-bottom:5px;"><strong>📍 చిరునామా:</strong> ${esc(fullAddr || 'Store location available on Maps')}</div>
+                ${shop.open_hours ? `<div style="margin-bottom:5px;"><strong>🕒 టైమింగ్స్:</strong> ${esc(shop.open_hours)}</div>` : ""}
+                <div><strong>📞 WhatsApp / Call:</strong> +${esc(waDigits)}</div>
+              </div>
+
+              <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12.5px; color:#1e3a8a;">
+                <div style="font-weight:800; margin-bottom:4px;">🎟️ Loyalty &amp; Reward Rules</div>
+                <div>• ప్రతి <strong>₹${esc(shop.bill_step || 100)}</strong> బిల్లుకు <strong>1 స్టాంప్</strong>${shop.happy_hour ? ' (Happy Hour 2X యాక్టివ్!)' : ''}</div>
+                <div>• మొత్తం <strong>${maxS} స్టాంపులు</strong> పూర్తయినప్పుడు ఫ్రీ రివార్డ్</div>
+                <div>• కార్డ్ వ్యాలిడిటీ: <strong>${esc(shop.reward_valid_days || 90)} రోజులు</strong></div>
+                ${shop.milestone_text ? `<div>• మిడ్-వే బోనస్: <strong>${esc(shop.milestone_text)}</strong></div>` : ""}
+                ${shop.tagline ? `<div>• స్పెషల్ ట్యాగ్: <strong>${esc(shop.tagline)}</strong></div>` : ""}
+              </div>
+
+              ${rewardCode ? `
+                <div style="background:#dcfce7; border:1.5px solid #22c55e; border-radius:12px; padding:10px; margin-bottom:10px; text-align:center;">
+                  <div style="font-size:11.5px; font-weight:800; color:#166534;">🎁 Your Reward Unlocked!</div>
+                  <div style="font-size:15px; font-weight:900; color:#0f172a; margin-top:2px;"><code>${esc(rewardCode)}</code></div>
+                </div>
+              ` : ""}
+
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="font-size:12.5px; color:#0f172a;">⭐ Customer Ratings</strong>
+                  <span class="badge badge-gold">★ ${esc(ratings.avg)} (${ratings.count} reviews)</span>
+                </div>
+                ${ratings.recent.length ? ratings.recent.map(function(rv) {
+                  return `<div style="font-size:11.5px; color:#475569; margin-top:5px; padding-top:5px; border-top:1px dashed #cbd5e1;">
+                    <strong>${'⭐'.repeat(Math.max(1, Math.min(5, Number(rv.rating || 5))))}</strong> ${esc(rv.comment || 'Great service!')}
+                  </div>`;
+                }).join("") : `<div class="muted" style="margin-top:4px;">ఈ స్టోర్‌కు ఇంకా రివ్యూలు రాలేదు — మీ అభిప్రాయాన్ని రివ్యూ సెక్షన్‌లో తెలియజేయండి.</div>`}
+              </div>
+
+              <div class="row" style="margin-bottom:6px;">
+                <a href="https://wa.me/${esc(waDigits)}?text=${encodeURIComponent('Hi ' + shop.name + ', I saw your store on Stamprivo!')}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm" style="text-decoration:none;">💬 WhatsApp</a>
+                <a href="${esc(dirUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="text-decoration:none;">🧭 Directions</a>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn-warning btn-sm" onclick="closeStoreInfoModal(); if(typeof openPayViaUpiForShop==='function') openPayViaUpiForShop('${esc(shop.id)}');">💳 Pay UPI / QR</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="(function(){ var t='🏪 *' + ${JSON.stringify(shop.name)} + '*\n📍 ' + ${JSON.stringify(fullAddr)} + '\n🔗 ' + ${JSON.stringify(storeUrl)}; window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); })()">📲 Share Store</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (e) {}
+    };
+
+    window.closeAboutStamprivoModal = function() {
+      var r = document.getElementById("stamprivo-about-modal-root");
+      if (r) r.innerHTML = "";
+    };
+
+    window.openAboutStamprivoModal = function() {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var shopCount = (db && Array.isArray(db.shops)) ? db.shops.length : 0;
+        var custCount = (db && Array.isArray(db.customers)) ? db.customers.length : 0;
+        var pillEl = document.getElementById("cloudPill");
+        var syncStatus = pillEl ? pillEl.textContent : "SYNC";
+
+        var root = document.getElementById("stamprivo-about-modal-root");
+        if (!root) {
+          root = document.createElement("div");
+          root.id = "stamprivo-about-modal-root";
+          document.body.appendChild(root);
+        }
+
+        root.innerHTML = `
+          <div style="position:fixed; inset:0; background:rgba(15,23,42,0.68); z-index:9999; display:flex; align-items:center; justify-content:center; padding:12px; overflow-y:auto;" onclick="if(event.target===this) closeAboutStamprivoModal();">
+            <div style="background:#ffffff; border:2.5px solid #f59e0b; border-radius:18px; width:100%; max-width:480px; max-height:90vh; overflow-y:auto; padding:16px; box-shadow:0 24px 50px rgba(0,0,0,0.38);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                <div>
+                  <span class="badge badge-gold">ABOUT PLATFORM</span>
+                  <h3 style="margin:4px 0 0; color:#0f172a;">Stamprivo Enterprise</h3>
+                </div>
+                <button type="button" class="btn-sm btn-outline" onclick="closeAboutStamprivoModal()">✕</button>
+              </div>
+
+              <div style="font-size:12.5px; color:#334155; line-height:1.5; margin-bottom:10px;">
+                <strong>Stamprivo</strong> అనేది లోకల్ వ్యాపారాలు మరియు కస్టమర్లను కలిపే ఆల్-ఇన్-వన్ <strong>Digital Loyalty Stamp Card, QR Menu, Direct UPI Payment &amp; All-India Cross-Promotion Platform</strong>.
+              </div>
+
+              <div class="kpi-grid" style="margin-bottom:10px;">
+                <div class="kpi-box"><div class="kpi-val">${shopCount}</div><div class="kpi-lbl">Partner Stores</div></div>
+                <div class="kpi-box"><div class="kpi-val">${custCount}</div><div class="kpi-lbl">Loyalty Cards</div></div>
+              </div>
+
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:#334155;">
+                <div style="font-weight:800; color:#0f172a; margin-bottom:4px;">✨ ప్రధాన ఫీచర్లు</div>
+                <div>• 10 సెకన్లలో డిజిటల్ స్టాంప్ కార్డ్ &amp; రివార్డ్స్</div>
+                <div>• All-India Geo-Targeted Ads &amp; Radius Offers</div>
+                <div>• Direct Shop UPI / QR పేమెంట్లు &amp; ట్రాన్సాక్షన్ హిస్టరీ</div>
+                <div>• Owner / POS, Executive &amp; Admin / COM మల్టీ-ప్యానెల్స్</div>
+              </div>
+
+              <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:#1e3a8a;">
+                <div><strong>Operated by:</strong> LOKANADH DIGITAL SERVICES</div>
+                <div><strong>Location:</strong> Visakhapatnam, Andhra Pradesh, India</div>
+                <div><strong>App Version:</strong> ${esc(window.STAMPRIVO_SUITE_VERSION || 'v131')} &bull; <strong>Sync:</strong> ${esc(syncStatus)}</div>
+              </div>
+
+              <div class="row">
+                <a href="https://wa.me/917013094056?text=Hello%20Stamprivo%20Support!" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm" style="text-decoration:none;">💬 Support WhatsApp</a>
+                <button type="button" class="btn btn-dark btn-sm" onclick="closeAboutStamprivoModal()">Close</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (e) {}
+    };
+
+    // Inject `ℹ️ Store Info` button inside Customer Store card and `ℹ️ About Stamprivo` button in footer
+    var __origRenderAppV130 = window.renderApp || renderApp;
+    window.renderApp = renderApp = function() {
+      __origRenderAppV130();
+      try {
+        var dbNow = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var curShop = (dbNow && Array.isArray(dbNow.shops) && window.state)
+          ? (dbNow.shops.find(function(s) { return s && s.id === window.state.activeShopId; }) || dbNow.shops[0])
+          : null;
+
+        // 1) Add `ℹ️ About` pill tab button once inside `.tabs`
+        var tabsBar = document.querySelector("#app .tabs");
+        if (tabsBar && !document.getElementById("stamprivo-tab-about-btn")) {
+          var aboutTabBtn = document.createElement("button");
+          aboutTabBtn.id = "stamprivo-tab-about-btn";
+          aboutTabBtn.type = "button";
+          aboutTabBtn.className = "tab-btn";
+          aboutTabBtn.textContent = "ℹ️ About";
+          aboutTabBtn.onclick = function() { window.openAboutStamprivoModal(); };
+          tabsBar.appendChild(aboutTabBtn);
+        }
+
+        // 2) Add `ℹ️ Store Info` floating/inline bar button right under the active store title in Customer View
+        if (window.state && window.state.view === "customer" && curShop) {
+          var prevBar = document.getElementById("v131-store-info-action-bar");
+          if (prevBar && prevBar.parentNode) prevBar.parentNode.removeChild(prevBar);
+          var appEl = document.getElementById("app");
+          if (appEl) {
+            var infoBar = document.createElement("div");
+            infoBar.id = "v131-store-info-action-bar";
+            infoBar.className = "card";
+            infoBar.style.cssText = "padding:10px 14px; background:#eff6ff; border:1.5px solid #93c5fd; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;";
+            infoBar.innerHTML = `
+              <div style="font-size:12px; color:#1e3a8a; font-weight:700;">
+                🏪 <strong>${esc(curShop.name)}</strong> వివరాలు &amp; టైమింగ్స్
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn-sm btn-primary" onclick="openStoreInfoModal('${esc(curShop.id)}')">ℹ️ Store Info</button>
+                <button type="button" class="btn-sm btn-outline" onclick="openAboutStamprivoModal()">About</button>
+              </div>
+            `;
+            var firstCard = appEl.querySelector(".card");
+            if (firstCard && firstCard.nextSibling) {
+              appEl.insertBefore(infoBar, firstCard.nextSibling);
+            } else {
+              appEl.appendChild(infoBar);
+            }
+          }
+        }
+      } catch (eUi) {}
     };
 
     function __stamprivoSafeBootRender() {
