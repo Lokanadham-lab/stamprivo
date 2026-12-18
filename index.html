@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Platform Editor Fixed (v133 Locked)</title>
+  <title>Stamprivo — Scan QR & Pay (v134)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -350,7 +350,7 @@
             name: "LOKANADHA KIRANA GENARALS", category: "Grocery",
             tagline: "", milestone_text: "", max_stamps: 8, bill_step: 100, reward_valid_days: 90,
             happy_hour: false, owner_pin: "1234", cashier_pin: "2222", whatsapp: "918184816355",
-            upi_id: "Q685766310", merchant_provider: "PhonePe", phonepe_qr_id: "Q685766310", phonepe_receiver: "9110368312",
+            upi_id: "Q071686625@ybl", merchant_provider: "PhonePe", phonepe_qr_id: "Q685766310", phonepe_receiver: "9110368312",
             state: "Andhra Pradesh", district: "Srikakulam", mandal: "Tekkali",
             panchayat: "Peddalaxmipuram Panchayat", village_area: "Tekkali - Pathapatnam Road, Peddalaxmipuram",
             onboarded_by: "EXEC-101", plan: "Monthly ₹199", fee_amount: 199, active: true
@@ -2084,7 +2084,7 @@
             milestone_text: "",
             max_stamps: 8, bill_step: 100, reward_valid_days: 90, happy_hour: false,
             owner_pin: "1234", cashier_pin: "2222", whatsapp: "918184816355",
-            upi_id: "Q685766310",
+            upi_id: "Q071686625@ybl",
             merchant_provider: "PhonePe",
             phonepe_qr_id: "Q685766310",
             phonepe_receiver: "9110368312",
@@ -2136,7 +2136,7 @@
             milestone_text: "",
             max_stamps: 8, bill_step: 100, reward_valid_days: 90, happy_hour: false,
             owner_pin: "1234", cashier_pin: "2222", whatsapp: "918184816355",
-            upi_id: "Q685766310",
+            upi_id: "Q071686625@ybl",
             merchant_provider: "PhonePe",
             phonepe_qr_id: "Q685766310",
             phonepe_receiver: "9110368312",
@@ -2148,7 +2148,7 @@
         db.shops.forEach(function(s) {
           if (s && (s.id === "shop-2" || String(s.qr_code || "").trim().toUpperCase() === "LDS002")) {
             if (!s.whatsapp) s.whatsapp = "918184816355";
-            if (!s.upi_id || /@pty$/i.test(s.upi_id)) s.upi_id = "Q685766310";
+            if (!s.upi_id || /@pty$/i.test(s.upi_id) || s.upi_id === "Q685766310") s.upi_id = "Q071686625@ybl";
             if (!s.merchant_provider) s.merchant_provider = "PhonePe";
             if (!s.phonepe_qr_id) s.phonepe_qr_id = "Q685766310";
             if (!s.phonepe_receiver) s.phonepe_receiver = "9110368312";
@@ -3856,6 +3856,105 @@
       } catch (e) {}
     };
 
+    
+    window.downloadShopQrPng = function(shopId) {
+      try {
+        var shop = __resolveShopById(shopId);
+        if (!shop) return;
+        var payId = String(shop.upi_id || "").trim().replace(/\s+/g, "");
+        var amtInp = document.getElementById("custLivePayAmtInput") || document.getElementById("inAppUpiAmtInput");
+        var amt = Number((amtInp && amtInp.value) || (window.state && window.state.upiPanelAmt) || 0);
+        var qrPayload = payId
+          ? window.buildCleanUpiIntentLink(payId, shop.name, amt)
+          : ((typeof window.buildStamprivoStoreQrUrl === "function") ? window.buildStamprivoStoreQrUrl(shop) : (shop.qr_code || shop.name));
+        var qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=8&color=0f172a&bgcolor=ffffff&data=" + encodeURIComponent(qrPayload);
+        var a = document.createElement("a");
+        a.href = qrUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.download = "QR_" + String(shop.qr_code || shop.id || "STORE") + ".png";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function() { if (a && a.parentNode) a.parentNode.removeChild(a); }, 300);
+        if (typeof notify === "function") notify("📥 QR ఇమేజ్ సిద్ధమైంది — PhonePe/GPay లో Scan QR → Gallery నుండి లోడ్ చేయవచ్చు.");
+      } catch (e) {}
+    };
+
+    window.openFullScreenQrModal = function(shopId) {
+      try {
+        var shop = __resolveShopById(shopId);
+        if (!shop) return;
+        var payId = String(shop.upi_id || "").trim().replace(/\s+/g, "");
+        var amtInp = document.getElementById("custLivePayAmtInput") || document.getElementById("inAppUpiAmtInput");
+        var amt = Number((amtInp && amtInp.value) || (window.state && window.state.upiPanelAmt) || 0);
+        var qrPayload = payId
+          ? window.buildCleanUpiIntentLink(payId, shop.name, amt)
+          : ((typeof window.buildStamprivoStoreQrUrl === "function") ? window.buildStamprivoStoreQrUrl(shop) : (shop.qr_code || shop.name));
+        var qrImgUrl = "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=8&color=0f172a&bgcolor=ffffff&data=" + encodeURIComponent(qrPayload);
+        var root = document.getElementById("stamprivo-fs-qr-modal");
+        if (!root) {
+          root = document.createElement("div");
+          root.id = "stamprivo-fs-qr-modal";
+          document.body.appendChild(root);
+        }
+        root.innerHTML = `
+          <div style="position:fixed;inset:0;background:rgba(9,13,22,0.86);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;">
+            <div style="background:#ffffff;border:3px solid #f59e0b;border-radius:20px;max-width:380px;width:100%;padding:18px;text-align:center;color:#0f172a;">
+              <div style="font-size:11px;font-weight:900;color:#1e3a8a;letter-spacing:0.5px;">STAMPRIVO • SCAN QR TO PAY</div>
+              <div style="font-size:17px;font-weight:900;margin-top:4px;">${esc(shop.name)}</div>
+              <div style="font-size:12px;color:#475569;margin-top:2px;">${payId ? ("UPI: <strong>" + esc(payId) + "</strong>") : "Store QR"}${amt > 0 ? (" • ₹" + esc(amt)) : ""}</div>
+              <div style="margin:12px auto;display:inline-block;padding:10px;border:2px solid #0f172a;border-radius:14px;background:#fff;">
+                <img src="${esc(qrImgUrl)}" alt="Payment QR" style="width:240px;height:240px;display:block;" />
+              </div>
+              <div style="font-size:11.5px;color:#334155;margin-bottom:10px;">PhonePe / GPay / Paytm లో <strong>Scan QR</strong> తో ఈ కోడ్‌ను స్కాన్ చేసి పేమెంట్ చేయండి.</div>
+              <div class="row">
+                ${payId ? `<button type="button" class="btn btn-outline btn-sm" onclick="copyOfferCouponCode('${esc(payId)}')">📋 Copy UPI</button>` : ""}
+                <button type="button" class="btn btn-dark btn-sm" onclick="var el=document.getElementById('stamprivo-fs-qr-modal');if(el)el.innerHTML='';">✕ Close</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (e) {}
+    };
+
+    window.scanQrAndPayForShop = function(shopId) {
+      try {
+        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
+        var shop = __resolveShopById(shopId);
+        if (!shop) return;
+        window.ensureShopAccountQrFields && window.ensureShopAccountQrFields(shop);
+        var amtInp = document.getElementById("custLivePayAmtInput") || document.getElementById("inAppUpiAmtInput");
+        var amt = Number((amtInp && amtInp.value) || (window.state && window.state.upiPanelAmt) || 0);
+        var payId = String(shop.upi_id || "").trim().replace(/\s+/g, "");
+        if (window.state) {
+          window.state.upiPanelOpen = true;
+          window.state.upiPanelShopId = shop.id;
+          window.state.upiPanelAmt = amt;
+          window.state.selectedPayTarget = payId;
+          window.state.selectedPayLabel = payId ? ("Shop UPI: " + payId) : "Store QR";
+        }
+        if (payId && payId.indexOf("@") !== -1) {
+          var upiUrl = window.buildCleanUpiIntentLink(payId, shop.name, amt);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(payId).catch(function() {});
+          }
+          if (typeof notify === "function") {
+            notify("📷 Scan QR & Pay: " + payId + (amt > 0 ? (" • ₹" + amt) : "") + " — UPI యాప్ ఓపెన్ అవుతోంది (డిక్లైన్ వస్తే Full-Screen QR వాడండి).");
+          }
+          if (upiUrl) {
+            var a = document.createElement("a");
+            a.href = upiUrl;
+            a.rel = "noopener noreferrer";
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function() { if (a && a.parentNode) a.parentNode.removeChild(a); }, 300);
+          }
+          return;
+        }
+        window.openFullScreenQrModal(shop.id);
+      } catch (e) {}
+    };
+
     window.renderInAppUpiPaymentCard = function(db, shop) {
       try {
         if (!shop) return "";
@@ -3901,6 +4000,11 @@
                 }).join("")}
               </div>
 
+              <div class="row" style="margin-bottom:6px;">
+                <button type="button" class="btn btn-success" style="font-size:13.5px; font-weight:900;" onclick="scanQrAndPayForShop('${esc(shop.id)}')">📷 Scan QR &amp; Pay</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openFullScreenQrModal('${esc(shop.id)}')">🔍 Full QR</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="downloadShopQrPng('${esc(shop.id)}')">📥 Save QR</button>
+              </div>
               <button type="button" class="btn btn-warning" style="font-size:14px; font-weight:900;" onclick="triggerAllUpiAppsChooser('${esc(shop.id)}')">💳 Pay ${amt > 0 ? ("₹" + amt + " ") : ""}via UPI Apps</button>
 
               <div class="row" style="margin-top:8px;">
@@ -11215,7 +11319,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
     // =========================================================================
     // STAMPRIVO v132: PLATFORM DETAILS / ABOUT EDITOR (ADMIN / COM PANEL)
     // =========================================================================
-    window.STAMPRIVO_PLATFORM_VERSION = "v133";
+    window.STAMPRIVO_PLATFORM_VERSION = "v134";
 
     // Dedicated localStorage lock for Platform Details (`stamprivo_platform_info_v1`)
     window.PLATFORM_INFO_LOCK_KEY = "stamprivo_platform_info_v1";
