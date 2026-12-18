@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stamprivo — Platform Editor, Store Info & Automation Suite</title>
+  <title>Stamprivo — Platform Editor Fixed (v133 Locked)</title>
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11157,64 +11157,7 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
       if (r) r.innerHTML = "";
     };
 
-    window.openAboutStamprivoModal = function() {
-      try {
-        var db = (typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__;
-        var shopCount = (db && Array.isArray(db.shops)) ? db.shops.length : 0;
-        var custCount = (db && Array.isArray(db.customers)) ? db.customers.length : 0;
-        var pillEl = document.getElementById("cloudPill");
-        var syncStatus = pillEl ? pillEl.textContent : "SYNC";
-
-        var root = document.getElementById("stamprivo-about-modal-root");
-        if (!root) {
-          root = document.createElement("div");
-          root.id = "stamprivo-about-modal-root";
-          document.body.appendChild(root);
-        }
-
-        root.innerHTML = `
-          <div style="position:fixed; inset:0; background:rgba(15,23,42,0.68); z-index:9999; display:flex; align-items:center; justify-content:center; padding:12px; overflow-y:auto;" onclick="if(event.target===this) closeAboutStamprivoModal();">
-            <div style="background:#ffffff; border:2.5px solid #f59e0b; border-radius:18px; width:100%; max-width:480px; max-height:90vh; overflow-y:auto; padding:16px; box-shadow:0 24px 50px rgba(0,0,0,0.38);">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
-                <div>
-                  <span class="badge badge-gold">ABOUT PLATFORM</span>
-                  <h3 style="margin:4px 0 0; color:#0f172a;">Stamprivo Enterprise</h3>
-                </div>
-                <button type="button" class="btn-sm btn-outline" onclick="closeAboutStamprivoModal()">✕</button>
-              </div>
-
-              <div style="font-size:12.5px; color:#334155; line-height:1.5; margin-bottom:10px;">
-                <strong>Stamprivo</strong> అనేది లోకల్ వ్యాపారాలు మరియు కస్టమర్లను కలిపే ఆల్-ఇన్-వన్ <strong>Digital Loyalty Stamp Card, QR Menu, Direct UPI Payment &amp; All-India Cross-Promotion Platform</strong>.
-              </div>
-
-              <div class="kpi-grid" style="margin-bottom:10px;">
-                <div class="kpi-box"><div class="kpi-val">${shopCount}</div><div class="kpi-lbl">Partner Stores</div></div>
-                <div class="kpi-box"><div class="kpi-val">${custCount}</div><div class="kpi-lbl">Loyalty Cards</div></div>
-              </div>
-
-              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:#334155;">
-                <div style="font-weight:800; color:#0f172a; margin-bottom:4px;">✨ ప్రధాన ఫీచర్లు</div>
-                <div>• 10 సెకన్లలో డిజిటల్ స్టాంప్ కార్డ్ &amp; రివార్డ్స్</div>
-                <div>• All-India Geo-Targeted Ads &amp; Radius Offers</div>
-                <div>• Direct Shop UPI / QR పేమెంట్లు &amp; ట్రాన్సాక్షన్ హిస్టరీ</div>
-                <div>• Owner / POS, Executive &amp; Admin / COM మల్టీ-ప్యానెల్స్</div>
-              </div>
-
-              <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:#1e3a8a;">
-                <div><strong>Operated by:</strong> LOKANADH DIGITAL SERVICES</div>
-                <div><strong>Location:</strong> Visakhapatnam, Andhra Pradesh, India</div>
-                <div><strong>App Version:</strong> ${esc(window.STAMPRIVO_SUITE_VERSION || 'v131')} &bull; <strong>Sync:</strong> ${esc(syncStatus)}</div>
-              </div>
-
-              <div class="row">
-                <a href="https://wa.me/917013094056?text=Hello%20Stamprivo%20Support!" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm" style="text-decoration:none;">💬 Support WhatsApp</a>
-                <button type="button" class="btn btn-dark btn-sm" onclick="closeAboutStamprivoModal()">Close</button>
-              </div>
-            </div>
-          </div>
-        `;
-      } catch (e) {}
-    };
+    // (v131 openAboutStamprivoModal moved to unified v132 version below)
 
     // Inject `ℹ️ Store Info` button inside Customer Store card and `ℹ️ About Stamprivo` button in footer
     var __origRenderAppV130 = window.renderApp || renderApp;
@@ -11272,11 +11215,37 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
     // =========================================================================
     // STAMPRIVO v132: PLATFORM DETAILS / ABOUT EDITOR (ADMIN / COM PANEL)
     // =========================================================================
-    window.STAMPRIVO_PLATFORM_VERSION = "v132";
+    window.STAMPRIVO_PLATFORM_VERSION = "v133";
+
+    // Dedicated localStorage lock for Platform Details (`stamprivo_platform_info_v1`)
+    window.PLATFORM_INFO_LOCK_KEY = "stamprivo_platform_info_v1";
+
+    window.getLockedPlatformInfo = function() {
+      try {
+        var raw = localStorage.getItem(window.PLATFORM_INFO_LOCK_KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && (parsed.name || parsed.operator || parsed.whatsapp)) {
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return null;
+    };
+
+    window.saveLockedPlatformInfo = function(infoObj) {
+      try {
+        if (infoObj && typeof infoObj === "object") {
+          localStorage.setItem(window.PLATFORM_INFO_LOCK_KEY, JSON.stringify(infoObj));
+        }
+      } catch (e) {}
+    };
+
 
     window.getPlatformInfo = function(db) {
       var d = db || ((typeof getDB === "function") ? getDB() : window.__STAMPRIVO_CLOUD_DB__) || {};
-      var p = d.platformInfo || {};
+      var locked = (typeof window.getLockedPlatformInfo === "function") ? window.getLockedPlatformInfo() : null;
+      var p = locked || d.platformInfo || {};
       return {
         name: p.name || "Stamprivo Enterprise",
         operator: p.operator || "LOKANADH DIGITAL SERVICES",
@@ -11305,9 +11274,11 @@ ${state.counterRole === 'OWNER' ? (function(){ var repCount = shopCusts.filter(f
           tagline: String(g("platInfoTagInp") || "").trim(),
           description: String(g("platInfoDescInp") || "").trim()
         };
+        if (typeof window.saveLockedPlatformInfo === "function") window.saveLockedPlatformInfo(db.platformInfo);
         if (typeof saveDB === "function") saveDB(db);
         window.applyPlatformInfoToFooter(db);
-        if (typeof notify === "function") notify("✅ Platform Details & About సమాచారం అప్‌డేట్ అయింది!");
+        if (typeof renderApp === "function") renderApp();
+        if (typeof notify === "function") notify("✅ Platform Details లాక్ చేయబడి సేవ్ అయ్యాయి!");
       } catch (err) {}
     };
 
